@@ -1,0 +1,30 @@
+# Design documents, kept locally
+/DESIGN.md
+/archive/
+
+# Browser profiles from testing
+/prof*/
+
+# Python
+__pycache__/
+*.pyc
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+
+# Editors
+.vscode/
+.idea/
+
+# Local settings and secrets
+.claude/
+.env
+.env.*
+
+# Operating system
+.DS_Store
+Thumbs.db
