@@ -65,6 +65,16 @@ export function messyPlateGeometry() {
 }
 
 // One model for each kind of shrimp, all about the size of the plain one.
+// The same shrimp, gone bad: whatever colour it started, it turns a sickly olive green with dark rot blotches, so it never passes for a good one.
+const SPOILED = new Map();
+export function spoiled(geo) {
+  if (SPOILED.has(geo)) return SPOILED.get(geo); const g = geo.clone(), c = g.attributes.color, p = g.attributes.position, k = new THREE.Color();
+  if (c) for (let i = 0; i < c.count; i++) {
+    k.fromBufferAttribute(c, i); const lum = 0.3 * k.r + 0.59 * k.g + 0.11 * k.b, x = p.getX(i), y = p.getY(i), n = Math.sin(x * 211 + y * 157) * Math.sin(y * 173 - x * 97), s = 0.75 + 0.35 * Math.min(1, lum);
+    if (n > 0.3) c.setXYZ(i, 0.2, 0.17, 0.1); else c.setXYZ(i, 0.45 * s, 0.6 * s, 0.16 * s);      // olive green, with brown-black rot
+  }
+  SPOILED.set(geo, g); return g;
+}
 export function shrimpKinds(base = shrimpGeometry()) {
   const V = (x, y, z) => new THREE.Vector3(x, y, z), white = new THREE.Color(0xffffff), R = 0.034;
   const place = (p, dir, s = 1) => new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), dir.clone().normalize()), V(s, s, s)), spin = (x, y, z, rz = 0, s = 1, ry = 0) => new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, rz)), V(s, s, s));

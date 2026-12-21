@@ -26,7 +26,8 @@ export function buildGiga(scene) {
   // Head
   const head = new THREE.Group(); head.position.set(0, 4.15, 1.35); tilt.add(head);
   put(head, ball, red, 0, 0, 0.1, 0.74, 0.72, 1.05); put(head, ball, dark, 0, 0.2, -0.28, 0.82, 0.68, 0.72); const beak = put(head, spike, dark, 0, 0.5, 1.25, 0.15, 1.5, 0.15); beak.rotation.x = 1.36; for (let i = 0; i < 4; i++) put(head, spike, pale, 0, 0.68 - i * 0.04, 0.35 + i * 0.3, 0.06, 0.2, 0.06);
-  const eyes = [-1, 1].map(x => { const e = new THREE.Group(); e.position.set(x * 0.5, 0.42, 0.62); e.rotation.z = -x * 0.5; head.add(e); put(e, new THREE.CylinderGeometry(0.08, 0.12, 0.36, 12), rose, 0, 0.12, 0); put(e, ball, eyeM, 0, 0.4, 0, 0.23); const o = put(e, new THREE.TorusGeometry(0.2, 0.035, 8, 28), rage, 0, 0.4, 0.13); put(e, ball, new THREE.MeshBasicMaterial({ color: 0xffffff }), x * 0.06, 0.48, 0.2, 0.035); return o; });
+  const xM = new THREE.MeshBasicMaterial({ color: 0x000000 }); const eyes = [-1, 1].map(x => { const e = new THREE.Group(); e.position.set(x * 0.5, 0.42, 0.62); e.rotation.z = -x * 0.5; head.add(e); put(e, new THREE.CylinderGeometry(0.08, 0.12, 0.36, 12), rose, 0, 0.12, 0); put(e, ball, eyeM, 0, 0.4, 0, 0.23).userData.alive = true; const o = put(e, new THREE.TorusGeometry(0.2, 0.035, 8, 28), rage, 0, 0.4, 0.13); o.userData.alive = true; put(e, ball, new THREE.MeshBasicMaterial({ color: 0xffffff }), x * 0.06, 0.48, 0.2, 0.035).userData.alive = true;
+    for (const r of [0.785, -0.785]) { const b = put(e, new THREE.BoxGeometry(0.5, 0.09, 0.015), xM, 0, 0.4, 0.1); b.rotation.z = r + x * 0.5; b.visible = false;      /* undo the stalk's lean */ b.userData.dead = true; }      /* the X, for when it is dead */ return o; });
   const jaws = [-1, 1].map(x => { const j = new THREE.Group(); j.position.set(x * 0.3, -0.45, 0.75); head.add(j); const o = put(j, spike, pale, 0, -0.22, 0.1, 0.12, 0.6, 0.12); o.rotation.x = Math.PI - 0.4; return j; });
   for (let i = 0; i < 6; i++) { const o = put(head, spike, rose, (i - 2.5) * 0.13, -0.62, 0.72, 0.045, 0.75, 0.045); o.rotation.x = Math.PI - 0.3; }
   const feelers = [-1, 1].map(x => { const f = new THREE.Group(); f.position.set(x * 0.28, 0.3, 1); head.add(f); const c = new THREE.CatmullRomCurve3([[0, 0, 0], [x * 0.5, 0.9, 0.9], [x * 1.3, 1.2, 0], [x * 2, 0.7, -1.8], [x * 2.5, 0, -3.6]].map(p => new THREE.Vector3(...p))); put(f, new THREE.TubeGeometry(c, 36, 0.035, 6), pale, 0, 0, 0); const s = new THREE.CatmullRomCurve3([[0, 0, 0], [x * 0.3, 0.6, 1], [x * 0.7, 0.4, 2], [x * 0.9, -0.4, 2.6]].map(p => new THREE.Vector3(...p))); put(f, new THREE.TubeGeometry(s, 24, 0.028, 6), pale, 0, 0, 0); return f; });
@@ -75,7 +76,10 @@ export function buildGiga(scene) {
       const left = segs.map((s, i) => [s, i]).filter(([s]) => s.visible), [s, i] = left.length ? left[Math.floor(Math.random() * left.length)] : [head, -1], rad = i < 0 ? 0.8 : SPINE[i][2] * 0.95, at = s.getWorldPosition(new THREE.Vector3()), d = from.clone().sub(at).normalize();
       d.x += (Math.random() - 0.5) * 1.1; d.y += (Math.random() - 0.5) * 1.1; d.z += (Math.random() - 0.5) * 1.1; const p = at.clone().addScaledVector(d.normalize(), rad * SIZE * s.scale.x), w = wounds[cut++ % wounds.length], q = 0.2 + Math.random() * 0.2; s.add(w); w.position.copy(s.worldToLocal(p.clone())); w.quaternion.setFromUnitVectors(Z, w.position.clone().normalize()); w.rotateZ(Math.random() * 6); w.scale.set(q * 1.4, q * 1.4, q * 0.75); w.visible = true; return p;
     },
-    heal() { for (const w of [...wounds, ...holes]) w.visible = false; },
+    heal() { for (const w of [...wounds, ...holes]) w.visible = false; arms.forEach(a => a.c.visible = true); },
+    // A claw eaten through: gone, down to the elbow
+    lose(i) { arms[i].c.visible = false; },
+    has: i => arms[i].s.visible && arms[i].c.visible,
     // How far into one of the weak points you have got, 0 to 1
     hole(i, k) { const w = holes[i]; w.visible = k > 0; w.scale.setScalar(0.14 + 0.36 * Math.sqrt(k)); w.scale.z *= 1.3; },
     glow(riding) { for (const s of spots) { s.material.opacity = riding ? 0.16 : 0.9; s.material.depthWrite = !riding; } },

@@ -28,10 +28,14 @@ export const TUNE = {
   baseCost: 100, costGrowth: 1.15,        // cirrhosis levels, which open rooms and speed up the vacuum
   upgradeGrowth: 1.3,                     // how much dearer each upgrade makes the next
   // 6: shrimp
-  plateMax: 10, spoilBase: 0.0015, spoilOld: 0.025,     // chance per second of eating, not per shrimp
+  plateMax: 10,
+  rot: 4.2e-4,      // bad shrimp are real ones on the platter: each good one turns with this chance per second at the end of its fresh time, from none at all when it comes out (about 1% bad at half fresh, 5% when the bar runs out)
    spoilFrom: 240, spoilOver: 240,
   sauceCost: 3, sauceLasts: 45, sauceRefill: 1.2, sauceFade: 0.032, sauceBoost: 0.5, horseBoost: 1.2, horseNausea: 4,      // fade and nausea per second of eating
   // A platter holds this many. Guests nibble one every few seconds; once it is empty or old, a caterer fills a tray and sets out.
+  // The board's room. Caterers bring a platter `refill` seconds after it empties, and it holds more the more you have eaten: `stock` times
+  // (peak / from) ** grow, at most `most` times. Sized so the last stretch takes a few minutes of good play, faster and faster. Vibing in here counts `vibe`x.
+  suite: { refill: 8, refillUs: 5, from: 3e7, grow: 0.5, most: 6, stock: { revised: 2, gilded: 1 }, vibe: 5 },
   stock: 120, roomStock: { scampi: 80, peel: 60, skewer: 40, flambe: 35, live: 80, smoked: 50, aged: 20, revised: 16, gilded: 10 }, roomRefill: 15, quickRefill: 4,
   // The dear ones come a few at a time, and take this long. [seconds, and once the staff are on your side]
   rare: { aged: [25, 10], revised: [25, 12], gilded: [35, 16] }, smoke: { clear: 3.6, smoke: 2, nausea: 7 }, heavy: 0.5, bigger: 2.5, loose: 6, looseWorth: 4, looseSpeed: 3.1, looseBack: 12, nibble: 4, kitchen: 6, oldAt: 480, freshLead: 50, catererSpeed: 2.6,
@@ -97,13 +101,15 @@ export const SAUCE_NAMES = { cocktail: 'Cocktail sauce', lemon: 'Lemon', horsera
 export const TIER = ['Sober', 'Tipsy', 'Drunk', 'Unhinged'];
 export const DRINKS = {
   welcome: { name: 'Welcome Cocktail', sips: 1, points: 16, delay: 3, falloff: 1, nausea: 0, bladder: 5, price: 0, color: 0xffa64d },
-  beer: { name: 'Beer', sips: 6, points: 2, delay: 15, falloff: 0.6, nausea: 0, bladder: 12, price: 10, color: 0xe8a020 },
-  wine: { name: 'Wine', sips: 5, points: 4, delay: 10, falloff: 1, nausea: 1, bladder: 7, price: 15, color: 0x8a1f3c },
-  top: { name: 'Top Shelf', sips: 3, points: 8, delay: 3.5, falloff: 1.6, nausea: 2.5, bladder: 3, price: 45, color: 0xe0b060 },
-  // Chef's own. Below `lift` it brings you straight there and settles your stomach; from there on it is ordinary liquor.
-  reserve: { name: 'Chef\'s Reserve', sips: 3, points: 8, delay: 5, falloff: 1.6, nausea: 3, bladder: 3, price: 60, color: 0xd8402c, lift: 65 },
-  moonshine: { name: 'Chef\'s Moonshine', sips: 3, points: 8, delay: 2, falloff: 1.6, nausea: 2, bladder: 3, price: 70, color: 0xdfe9ea, burns: true },
-  liquor: { name: 'Well Liquor', sips: 3, points: 8, delay: 5, falloff: 1.6, nausea: 3, bladder: 3, price: 30, color: 0xc9733a },
+  // `note`: the one line on the bar's menu. Each one is for something: beer keeps you where you are, wine is the most for your mess,
+  // well liquor is the cheap hit, top shelf the gentle one, the reserve a way back, and the moonshine the most at once.
+  beer: { name: 'Beer', note: 'slow and steady', sips: 6, points: 2, delay: 15, falloff: 0.6, nausea: 0, bladder: 12, price: 10, color: 0xe8a020 },
+  wine: { name: 'Wine', note: 'the most for your mess', sips: 5, points: 4, delay: 10, falloff: 1, nausea: 1, bladder: 7, price: 15, color: 0x8a1f3c },
+  top: { name: 'Top Shelf', note: 'smooth. Easy on the stomach, fine after beer', sips: 3, points: 7, delay: 3.5, falloff: 1.6, nausea: 0.5, bladder: 3, price: 45, color: 0xe0b060, smooth: true },
+  // Chef's own. Below `lift` it brings you straight there and settles your stomach; from there on it is a gentle drink that lingers.
+  reserve: { name: 'Chef\'s Reserve', note: 'straight to 65%, and settles your stomach. Mild after that', sips: 3, points: 4, delay: 5, falloff: 0.9, nausea: 1, bladder: 3, price: 60, color: 0xd8402c, lift: 65 },
+  moonshine: { name: 'Chef\'s Moonshine', note: 'the strongest, and the fastest. Keep it away from flames', sips: 3, points: 12, delay: 2, falloff: 1.6, nausea: 3, bladder: 3, price: 70, color: 0xdfe9ea, burns: true },
+  liquor: { name: 'Well Liquor', note: 'a cheap hit. Rough on the stomach', sips: 3, points: 8, delay: 5, falloff: 1.6, nausea: 3, bladder: 3, price: 30, color: 0xc9733a },
 };
 export const UPGRADES = [
   { id: 'm_seat', branch: 'Manners', name: 'Standing Meeting', desc: 'No more sitting down, even sober. Eat anywhere.' },
@@ -114,7 +120,7 @@ export const UPGRADES = [
   { id: 'bite', branch: 'Consumption', name: 'Two-Bite Minimum', desc: 'Eat 25% faster.' },
   { id: 'fist', branch: 'Consumption', name: 'Double Fisting', desc: 'Two shrimp per bite while Drunk or beyond.' },
   { id: 'vacuum', branch: 'Consumption', name: 'Shrimp Vacuum', req: 'fist', desc: 'Unhinged only. Hold click at a platter to inhale it. Faster the drunker you are, and with every cirrhosis level past 12.' },
-  { id: 'sniff1', branch: 'Shrimp-Sense', name: 'Sniff Test I', desc: 'Spoiled shrimp look slightly off.' },
+  { id: 'sniff1', branch: 'Shrimp-Sense', name: 'Sniff Test I', desc: 'Spoiled shrimp look even greener. Easier to spot.' },
   { id: 'sniff2', branch: 'Shrimp-Sense', name: 'Sniff Test II', req: 'sniff1', desc: 'Spoiled shrimp glow green.' },
   { id: 'toss', branch: 'Shrimp-Sense', name: 'Quality Control', req: 'sniff2', desc: 'You throw bad shrimp away without thinking. Each one takes a moment.' },
   { id: 'limits1', branch: 'Liver Management', name: 'Know Your Limits I', desc: '"I\'m fine." Bars stop swaying. Labels stay correct.' },
@@ -217,7 +223,8 @@ export class Sim {
   // How far along you are from this level to the next, 0 to 1
   get levelProgress() { const at = n => TUNE.baseCost * (TUNE.costGrowth ** n - 1) / (TUNE.costGrowth - 1), n = this.cirLevel; return clamp((this.s.cirTotal - at(n)) / (at(n + 1) - at(n)), 0, 1); }
   // How fast the cirrhosis level rises. Even steps of inebriation multiply it, so a light buzz hardly counts.
-  get vibe() { return this.onEdge ? TUNE.vibe : 1; }
+  get vibeX() { return this.s.room === 'exec' ? TUNE.suite.vibe : TUNE.vibe; }      // in front of the board, it counts for more
+  get vibe() { return this.onEdge ? this.vibeX : 1; }
   get liverRate() { const L = TUNE.liver; return this.onEdge ? TUNE.cirrhosisEdge : this.tier ? Math.min(TUNE.cirrhosisEdge, L.rate * 2 ** ((this.s.ineb - L.at) / L.double)) : 0; }
   get cirLevel() { return Math.floor(Math.log(1 + this.s.cirTotal * (TUNE.costGrowth - 1) / TUNE.baseCost) / Math.log(TUNE.costGrowth)); }
   // Cleaning and staff upgrades don't exist until you have agreed to clean for drinks
@@ -284,13 +291,14 @@ export class Sim {
   soberIn(to) { const i = this.s.ineb; return i <= to ? 0 : (1 / Math.max(to, 1) - 1 / i) * 1e4 / (TUNE.soberScale * Math.max(0.1, this.falloff)); }
 
   // ---- Eating ----
-  spoilChance(age) {
-    if (this.s.step < 8) return 0;
-    const perSec = TUNE.spoilBase + TUNE.spoilOld * clamp((age - TUNE.spoilFrom) / TUNE.spoilOver, 0, 1);
-    return perSec / (this.eatRate * this.bitesPerBite);
-  }
-  fresh(age, type = 'cocktail') {
-    const it = { bad: !TUNE.rare[type] && Math.random() < this.spoilChance(age) }; if (type === 'cocktail') return it;
+
+  // Bad shrimp are real shrimp on a platter. They appear as it ages, and leave it the way any shrimp does: you see what you get.
+  spoils(p) { return !!p && !TUNE.rare[p.type] && !['live', 'proto'].includes(p.type); }
+  rot(p, dt) { p.bad ??= 0; if (this.s.step < 8 || !this.spoils(p) || p.left <= p.bad) return; if (Math.random() < (p.left - p.bad) * TUNE.rot * p.age / TUNE.spoilFrom * dt) p.bad++; }
+  oddsBad(p) { return this.s.step < 8 || !this.spoils(p) || !(p.bad > 0) ? 0 : p.bad / Math.max(p.bad, p.left); }
+  takeBad(p, n) { let bad = 0; for (let i = 0, left = p.left; i < n && left > 0; i++, left--) if (Math.random() < (p.bad || 0) / left) { bad++; p.bad--; } return bad; }      // n shrimp leave the platter: how many were bad
+  fresh(age, type = 'cocktail', p = null) {
+    const it = { bad: Math.random() < this.oddsBad(p) }; if (type === 'cocktail') return it;
     it.type = type; it.made = this.s.time; if (type === 'fried') it.cold = age > TUNE.coldAt; if (type === 'peel') it.shell = true; if (type === 'flambe') it.lit = TUNE.flames; return it;
   }
   worth(it) { return it.type === 'fried' && (it.cold || this.s.time - it.made > TUNE.coldPlate) ? TUNE.coldWorth : SHRIMP[it.type || 'cocktail'].n * (it.type === 'live' && it.held ? TUNE.looseWorth : 1); }      // a live one you are holding is one you caught
@@ -323,7 +331,7 @@ export class Sim {
     const bites = dt * this.eatRate, vibe = this.vibe; s.lastBite = s.time; s.lastBiteKind = 'platter'; s.pull = null;
     s.bank = Math.min(TUNE.bitesPerSip * TUNE.bankSips, s.bank + bites); this.sober((TUNE.diluteBase + TUNE.diluteLog * Math.log10(Math.max(1, this.vacuumRate))) * dt);
     if (n) { const type = platter.type || 'cocktail', each = type === 'fried' && platter.age > TUNE.coldAt ? TUNE.coldWorth : SHRIMP[type].n; this.gain(n * each * vibe); this.emit('inhaled', { n, type }); }
-    if (!TUNE.rare[platter.type] && Math.random() < this.spoilChance(platter.age) * bites * this.bitesPerBite) { if (this.has('toss')) this.emit('tossed', { n: 1, items: [{ bad: true, type: platter.type }], auto: true }); else s.turning ??= TUNE.badDelay; }
+    const bad = n ? this.takeBad(platter, n) : 0; if (bad) { if (this.has('toss')) this.emit('tossed', { n: bad, items: Array.from({ length: bad }, () => ({ bad: true, type: platter.type })), auto: true }); else s.turning ??= TUNE.badDelay; }
     return n;
   }
   // Eating out of the cloud
@@ -339,8 +347,10 @@ export class Sim {
   questStep(id, n = 1) { const q = this.s.quest; if (q?.id !== id || q.n >= q.want) return; q.n = Math.min(q.want, q.n + n); if (q.n >= q.want) this.emit('questready', q); }
   finishQuest(reward) { const s = this.s, { id, want } = s.quest; s.qdone[s.quest.id] = true; s.quest = null; if (reward) s.cellar[reward] = true; this.emit('questdone', { reward, id, want }); this.lateOffers(); }
   // How many a platter holds, and how long an empty one takes to come back
-  stock(type, room) { return Math.round((TUNE.roomStock[type] || TUNE.stock) * (room && !TUNE.rare[type] && this.s.qdone.crate ? TUNE.bigger : 1)); }
+  get suiteGrow() { const u = TUNE.suite; return Math.min(u.most, Math.max(1, (this.s.peak / u.from) ** u.grow)); }
+  stock(type, room) { const u = TUNE.suite; if (room === 'exec' && u.stock[type]) return Math.max(1, Math.round(u.stock[type] * this.suiteGrow)); return Math.round((TUNE.roomStock[type] || TUNE.stock) * (room && !TUNE.rare[type] && this.s.qdone.crate ? TUNE.bigger : 1)); }
   refill(type) { if (['revised', 'gilded'].includes(type) && !this.s.qdone.quick) return Infinity;      // refusing Chef is meant to be a slog
+    const u = TUNE.suite; if (u.stock[type]) return this.has('staff_us') ? u.refillUs : u.refill;
     const r = TUNE.rare[type]; return r ? r[this.has('staff_us') ? 1 : 0] : this.has('staff_us') ? TUNE.quickRefill : TUNE.roomRefill; }
   // A seagull gets one: out of your hand, or off your plate. Returns what it got.
   robbed() { const s = this.s; if (s.hand.length) { s.pull = null; return s.hand.splice(0, 1)[0]; } return s.plate.length ? s.plate.pop() : null; }
@@ -388,7 +398,7 @@ export class Sim {
   }
   tongsBusy() { if (this.s.tongs === null) return false; if (this.free('tongs')) { this.s.tongs = null; return false; } return true; }
   useTongs(i) { this.s.tongs = this.s.tongs === null ? i : null; }
-  serve(age, type) {
+  serve(age, type, p) {
     const s = this.s;
     if (!s.havePlate) return 'noplate';
     if (s.stack.length && this.tier < 2) return 'dirty';
@@ -396,7 +406,7 @@ export class Sim {
     if (s.plate.length >= TUNE.plateMax) return 'full';
     if (s.dirty && !this.free('plate')) return 'dirty';
     if (s.tongs === null && !this.free('tongs')) return 'needtongs';
-    this.reusePlate(); s.plate.push(this.fresh(age, type)); this.meet(type); return 'ok';
+    this.reusePlate(); const it = this.fresh(age, type, p); if (it.bad) p.bad--; s.plate.push(it); this.meet(type); return 'ok';
   }
   // Keeping your plate: loading it again starts a new plateful, with a new choice of sauce.
   reusePlate() { const s = this.s; if (s.stack.length) return; if (s.dirty && !s.plate.length && !s.hand.length) { s.dirty = false; if (!s.newCup) { s.sauced = false; s.cup = null; } } }      // sauce you have just taken stays
@@ -469,11 +479,11 @@ export class Sim {
     s.bank = Math.min(TUNE.bitesPerSip * TUNE.bankSips, s.bank + 1);
     const perSec = TUNE.diluteBase + TUNE.diluteLog * Math.max(0, Math.log10(rate * eaten.length));
     this.sober(perSec / rate);
-    this.emit('ate', { n: eaten.length, gain, type, seated, src, dip, rate, bad: eaten.some(x => x.bad), shell: eaten.some(x => x.shell), lit: eaten.some(x => x.lit > 0) ? 1 : 0 });
-    if (eaten.some(x => x.bad)) s.turning ??= TUNE.badDelay;
+    this.emit('ate', { n: eaten.length, gain, type, seated, src, dip, rate, bad: eaten.some(x => x.bad), nbad: eaten.filter(x => x.bad).length, shell: eaten.some(x => x.shell), lit: eaten.some(x => x.lit > 0) ? 1 : 0 });
+    if (eaten.some(x => x.bad) && !this.has('toss')) s.turning ??= TUNE.badDelay;      // Quality Control: you never swallow one
     return 'ate';
   }
-  toss() { const n = this.s.hand.length; if (n && this.s.step !== 4) { const items = this.s.hand; this.s.hand = []; this.emit('tossed', { n, items }); } }
+  toss() { const n = this.s.hand.length; if (n && this.s.step !== 4) { const items = this.s.hand, from = this.s.fromPlatter; this.s.hand = []; this.s.fromPlatter = false; this.emit('tossed', { n, items, fromPlatter: from }); } }
 
   // ---- Drinking ----
   order(kind) {
@@ -505,7 +515,7 @@ export class Sim {
     if (kind !== 'welcome' && !hungry) s.bank -= TUNE.bitesPerSip;
     s.incoming.push({ t: d.delay * TUNE.absorb[1], over: d.delay * (TUNE.absorb[1] - TUNE.absorb[0]), given: 0, points: d.points, kind });
     s.nausea = clamp(s.nausea + d.nausea + (chug ? TUNE.chug.nausea : 0) + (hungry ? d.points * TUNE.emptyNausea : 0));
-    if (['liquor', 'top', 'reserve', 'moonshine'].includes(kind) && !(s.qdone.tails && ['top', 'reserve', 'moonshine'].includes(kind)) && s.time - (s.lastSip.beer ?? -999) < TUNE.mixWindow && !s.nauseaIn.length) {
+    if (['liquor', 'reserve', 'moonshine'].includes(kind) && !(s.qdone.tails && ['reserve', 'moonshine'].includes(kind)) && s.time - (s.lastSip.beer ?? -999) < TUNE.mixWindow && !s.nauseaIn.length) {
       this.queasy(TUNE.beerThenLiquor); this.emit('clash');
     }
     if (hungry) this.emit('hungry'); return this.swallowed(kind, chug);
@@ -553,7 +563,9 @@ export class Sim {
   giveTails() { const s = this.s, n = this.saving; if (!n) return 0; const had = this.tails; s.carry -= n; s.tailsHeld = had - n; s.banked += this.banks(n); this.questStep('tails', n); return n; }
   // Dirty plates you picked up go in with the rest
   // `kept`: somebody emptied you without taking the bag
-  deposit(kept) { const keep = this.saving, n = this.banks(this.s.carry - keep), bag = !kept && this.s.bags > 0 && this.s.carry > this.ownPockets; if (bag) this.s.bags--; this.s.banked += n; this.s.carry = this.s.tailsHeld = keep; this.dropStack(); if (n) { this.s.binned = true; this.emit('deposit', { n }); } if (bag) this.emit('bagout', { left: this.s.bags }); return n; }
+  // `plates`: leave the dirty plates you're carrying with you (the busboy, while you collect tails for Chef)
+  get forChef() { const q = this.s.quest; return q?.id === 'tails' && q.n < q.want; }
+  deposit(kept, plates) { const held = plates ? this.s.stack.reduce((a, n) => a + n, 0) : 0, keep = this.saving, n = this.banks(this.s.carry - keep - held), bag = !kept && this.s.bags > 0 && this.s.carry > this.ownPockets && keep <= this.ownPockets;      /* a bag still holding Chef's tails stays with you */ if (bag) this.s.bags--; this.s.banked += n; this.s.carry = keep + held; this.s.tailsHeld = keep; if (!plates) this.dropStack(); if (n) { this.s.binned = true; this.emit('deposit', { n }); } if (bag) this.emit('bagout', { left: this.s.bags }); return n; }
 
   // A used plate goes in the bin like anything else
   binPlate() {
@@ -633,7 +645,7 @@ export class Sim {
       if (src === 'platter') {
         const b = s.setBack; s.setBack = null; s.fromPlatter = true;
         if (b && b.type === ctx.platter.type && s.time - b.at < 20) s.hand = b.items;      // the same one you put back, so looking away is no way to get a better one
-        else for (let i = 0; i < n; i++) s.hand.push(this.fresh(ctx.platter.age, ctx.platter.type));
+        else for (let i = 0; i < n; i++) s.hand.push(this.fresh(ctx.platter.age, ctx.platter.type, ctx.platter));
         this.meet(ctx.platter.type);
       } else if (src === 'plate') { s.hand = s.plate.splice(0, n); s.fromPlatter = false; }
     }
@@ -648,7 +660,7 @@ export class Sim {
     // Doors you would never open sober: sober up inside and you realise where you are.
     if (ROOMS[s.room]?.tier && this.tier < ROOMS[s.room].tier && !s.run) { s.lost = (s.lost || 0) + dt; if (s.lost > TUNE.trespassGrace) { if (!s.noticed) { s.noticed = true; this.emit('trespass'); } this.score(-TUNE.trespass * dt, 'trespass'); } } else { s.lost = 0; s.noticed = false; }
     if (this.has('toss') && s.step !== 4 && s.hand.some(h => h.bad)) {
-      const items = s.hand.filter(h => h.bad), n = items.length; s.hand = s.hand.filter(h => !h.bad); s.cooldown = Math.max(s.cooldown, TUNE.tossTime); this.emit('tossed', { n, items, auto: true });
+      const items = s.hand.filter(h => h.bad), n = items.length; s.hand = s.hand.filter(h => !h.bad); s.cooldown = Math.max(s.cooldown, TUNE.tossTime); this.emit('tossed', { n, items, auto: true, fromPlatter: s.fromPlatter });
     }
     for (const k in s.sauce) {
       s.sauce[k] = Math.min(100, s.sauce[k] + TUNE.sauceRefill * dt);

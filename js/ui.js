@@ -70,7 +70,7 @@ export const ui = {
   hud(sim, world, t) {
     const s = sim.s, w = (id, v) => $(id).style.width = Math.max(0, Math.min(100, v)) + '%';
     for (const [id, k] of [['count', 'count'], ['r-social', 'social'], ['seen', 'social'], ['r-bladder', 'bladder'], ['r-ineb', 'ineb'], ['tier', 'ineb'], ['r-cirr', 'cirr'], ['r-staff', 'staff'], ['next', 'cirr']]) $(id).hidden = !s.shown[k];
-    $('shrimp').textContent = fmt(s.shrimp); $('count').classList.toggle('vibing', sim.onEdge && !s.run); $('vibe').textContent = `${TUNE.vibe}x VIBING`;
+    $('shrimp').textContent = fmt(s.shrimp); $('count').classList.toggle('vibing', sim.onEdge && !s.run); $('vibe').textContent = `${sim.vibeX}x VIBING`;
     w('social', s.social); const pend = Math.min(s.social, s.pending); $('pending').style.left = s.social - pend + '%'; w('pending', pend);
     const goal = UPGRADES.map(u => u.rep || 0).filter(r => r > s.rep).sort((a, b) => a - b)[0]; w('staff', goal ? s.rep / goal * 100 : 100);
     w('bladder', s.bladder / sim.bladderMax * 100);
@@ -80,7 +80,7 @@ export const ui = {
     e.hidden = !s.shown.edge || sim.limit <= TUNE.edgeMinimum; e.style.left = start + '%'; e.style.width = Math.max(0, sim.limit - start) + '%';
     e.style.opacity = sharp ? 1 : 0.6; e.style.outline = sharp ? '2px solid #fff' : '';
     const g = $('ghost'); g.hidden = !(sim.has('limits3') && s.incoming.length); g.style.left = Math.min(99, s.ineb + sim.incomingPoints) + '%';
-    const way = s.incoming.length; $('tier').textContent = `${TIER[sim.tier]}${sim.onEdge ? ` — VIBING (every shrimp counts ${TUNE.vibe}x)` : ''}${way ? ` · ${way} sip${way > 1 ? 's' : ''} still kicking in` : ''}`;
+    const way = s.incoming.length; $('tier').textContent = `${TIER[sim.tier]}${sim.onEdge ? ` — VIBING (every shrimp counts ${sim.vibeX}x)` : ''}${way ? ` · ${way} sip${way > 1 ? 's' : ''} still kicking in` : ''}`;
     const cost = sim.cost, left = sim.drinking; w('cirr', sim.levelProgress * 100);
     $('next').textContent = `Level ${sim.cirLevel} · ${Math.floor(sim.levelProgress * 100)}% to level ${sim.cirLevel + 1}${sim.tier ? ` ▲ ${sim.liverRate < 9.95 ? sim.liverRate.toFixed(1) : Math.round(sim.liverRate)}x` : ' (only rises while you\'re drunk)'}` + (!left.length ? '' : sim.progress >= cost ? '\nUpgrade ready: press Tab' : `\n${Math.floor(sim.progress)} / ${cost} to the next upgrade`);
     $('sauces').hidden = !sim.has('m_sauce'); $('cross').classList.toggle('on', !!sim.aiming);

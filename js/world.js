@@ -3,7 +3,7 @@ import { buildSuite, buildSmoker } from './suite.js';
 import { buildRoof } from './roof.js';
 import { fire } from './fire.js';
 import * as THREE from '../vendor/three.webgpu.js';
-import { shrimpGeometry, shrimpKinds } from './shapes.js';
+import { shrimpGeometry, shrimpKinds, spoiled } from './shapes.js';
 
 // The party's block ends at `x` on both sides; a side street `w` wide runs past each corner.
 export const SIDE = { x: 17.4, w: 7.2 };
@@ -80,6 +80,7 @@ function platter(scene, kinds, x, z, rand, type = 'cocktail', room = null) {
     cord.position.y = 3.25; shade.position.y = 2.25; bulb.position.y = 2.14; g.add(cord, shade, bulb);
   }
   const long = type === 'skewer', every = long ? 4 : few ? 32 : 1, N = iced ? 230 : 380, pile = new THREE.InstancedMesh(kinds[type], mat(0xffffff, { vertexColors: true, roughness: 0.45 }), Math.ceil(N / every));      // a skewer takes the room of several
+  { const white = new THREE.Color(0xffffff); for (let i = 0; i < pile.count; i++) pile.setColorAt(i, white); }      // each one can be told apart: the bad ones go grey
   const cards = type === 'flambe' ? [[0, 0.95, 0.1, 1.5, 1, 2], ...Array.from({ length: 18 }, (_, i) => [Math.cos(i * 2.4) * 0.17 * Math.sqrt(i), 1.12, Math.sin(i * 2.4) * 0.075 * Math.sqrt(i), 0.007, 0.012, 1])] : null, always = cards?.length;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
   for (let i = 0; i < N; i++) {
@@ -93,7 +94,8 @@ function platter(scene, kinds, x, z, rand, type = 'cocktail', room = null) {
     m.compose(at, q, new THREE.Vector3(k, k, k).multiplyScalar(long ? 0.8 : few ? 1.5 : 1)); if (i % every === 0) pile.setMatrixAt(i / every, m);
     if (cards && i % 6 === 0) { const mid = 1 - Math.min(1, Math.hypot(at.x, at.z * 2.1)) * 0.5, s = (0.75 + (i * 0.37 % 1) * 0.5) * mid; cards.push([at.x, at.y - 0.02, at.z, 0.13 * s + 0.02, 0.46 * s]); }      // tallest in the middle
   }
-  g.add(pile); const flames = cards && fire(cards); if (flames) { g.add(flames); flames.burning = left => flames.geometry.setDrawRange(0, 6 * (always + Math.ceil((cards.length - always) * left))); }
+  const badPile = new THREE.InstancedMesh(spoiled(kinds[type]), mat(0xffffff, { vertexColors: true, roughness: 0.7 }), Math.min(pile.count, 60)); badPile.count = 0; badPile.frustumCulled = false; pile.base = pile.instanceMatrix.array.slice();      // the bad ones, swapped in where good ones were
+  g.add(pile, badPile); const flames = cards && fire(cards); if (flames) { g.add(flames); flames.burning = left => flames.geometry.setDrawRange(0, 6 * (always + Math.ceil((cards.length - always) * left))); }
   const bowl = (c, bx) => {
     const b = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.11, 0.14, 20), mat(0xffffff, { roughness: 0.3 })); b.position.set(bx, 0.93, 0.15);
     const f = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.02, 20), mat(c, { roughness: 0.3 })); f.position.set(bx, 1, 0.15); g.add(b, f);
@@ -105,7 +107,7 @@ function platter(scene, kinds, x, z, rand, type = 'cocktail', room = null) {
   for (const s of [-1, 1]) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.012, 0.36), mat(0xd5d8de, { metalness: 0.8, roughness: 0.25 })); t.position.x = s * 0.03; t.rotation.y = s * 0.1; tongs.add(t); }
   const rest = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.012, 0.44), mat(0x8fa6b5)); rest.position.set(-1.5, 0.868, 0.15); g.add(rest);
   if (!room) { const light = new THREE.PointLight(type === 'fried' ? 0xff9a40 : 0xffe0bd, 3.2, 5, 1.6); light.position.set(0, type === 'fried' ? 2 : 2.5, 0.5); g.add(light); }
-  return { x, z, type, room, pile, flames, full: Math.ceil(N / every), age: 0, left: 1, tongs, at: {
+  return { x, z, type, room, pile, badPile, flames, full: Math.ceil(N / every), age: 0, left: 1, tongs, at: {
     plates: { x: x - 2.02, y: 0.95, z: z + 0.12, r: 0.24 }, tongs: { x: x - 1.5, y: 0.9, z: z + 0.15, r: 0.24 },
     cocktail: { x: x + 1.4, y: 1, z: z + 0.15, r: 0.17 }, lemon: { x: x + 1.78, y: 1, z: z + 0.15, r: 0.17 }, horseradish: { x: x + 2.16, y: 1, z: z + 0.15, r: 0.17 } } };
 }

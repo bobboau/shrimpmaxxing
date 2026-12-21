@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three.webgpu.js';
 import { Sim, TUNE, DRINKS, UPGRADES, TIER, SHRIMP, ROOMS } from './sim.js';
 import { ROOF, DOCK } from './roof.js';
 import { burn } from './fire.js';
+import { spoiled } from './shapes.js';
 import { buildWorld, textSign, makePerson, mopModel, SIGNS, ROOM, MIRROR, SIDE, HIP } from './world.js';
 import { ui } from './ui.js';
 import { audio } from './audio.js';
@@ -75,7 +76,7 @@ function hangAround(dt) {
 }
 // ---------- Live shrimp that got out ----------
 // Which model a shrimp gets: peeling it or letting it burn out changes that
-const modelOf = h => W.kinds[!h?.type || h.type === 'peel' && !h.shell ? 'cocktail' : h.type] || W.shrimpGeo;
+const modelOf = h => { const g = W.kinds[!h?.type || h.type === 'peel' && !h.shell ? 'cocktail' : h.type] || W.shrimpGeo; return h?.bad ? spoiled(g) : g; };      // a bad one is its own model, wherever it is
 const loose = Array.from({ length: TUNE.loose }, (_, i) => { const m = new THREE.Mesh(W.kinds.live, new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.3, emissive: 0x10202c })); m.scale.setScalar(3.4); m.rotation.order = 'YXZ'; m.visible = false; scene.add(m); return { m, x: 96 + i * 1.6, z: -47 - i, yaw: i, gone: 0, hop: i }; });
 function runLoose(dt) {
   if (room() !== 'kitchen') return; const R = W.rooms.kitchen;
@@ -135,7 +136,7 @@ const activePlate = () => sim.s.seat ? tablePlate : handPlate, cupSpot = () => w
 const ANIM = {
   plate: at => reach(reachL, 0.55, [{ at: 0.5, w: () => at, tip: 'plate', do: () => view.plate = sim.s.havePlate }]),
   tongs: at => reach(reachR, 0.5, [{ at: 0.5, w: () => at, do: () => view.tongs = sim.s.tongs }]),
-  serve(pile) { const tip = sim.s.tongs !== null ? 'tongs' : 'hand'; reach(reachR, 0.46, [{ at: 0.36, w: () => pile, tip, do: p => p.show = 1 }, { at: 0.72, w: plateSpot, tip, do: p => { p.show = 0; view.n = sim.s.plate.length; } }], (({ type, shell, lit } = {}) => ({ type, shell, lit }))(sim.s.plate.at(-1))); },
+  serve(pile) { const tip = sim.s.tongs !== null ? 'tongs' : 'hand'; reach(reachR, 0.46, [{ at: 0.36, w: () => pile, tip, do: p => p.show = 1 }, { at: 0.72, w: plateSpot, tip, do: p => { p.show = 0; view.n = sim.s.plate.length; } }], (({ type, shell, lit, bad } = {}) => ({ type, shell, lit, bad }))(sim.s.plate.at(-1))); },
   sauce(at, kind) { ladle.userData.fill.material.color.set(SAUCE_COLOR[kind]); reach(reachR, 1, [{ at: 0.35, w: () => at, tip: 'ladle', do: p => p.full = true }, { at: 0.7, w: cupSpot, tip: 'ladle', do: p => { p.full = false; view.cup = sim.s.cup; } }], { ladle: true }); },
   glass: at => reach(reachL, 0.55, [{ at: 0.5, w: () => at, do: () => view.glass = true }]),
   mop: () => reach(reachR, TUNE.scrubTime * 1.02, [{ at: 0.3, l: new THREE.Vector3(0.02, -0.2, -0.62) }, { at: 0.72, l: new THREE.Vector3(0.4, -0.2, -0.56) }], { mop: true }),
@@ -187,7 +188,9 @@ function pullSkewer(dt) {
   P2.copy(KEBAB.mouth).addScaledVector(KEBAB.way, (KEBAB.grip - 0.005 - at) * KEBAB.size); const yaw = 0.75 * up, c = Math.cos(yaw), n = Math.sin(yaw); P2.x -= -0.085 * n; P2.z -= -0.085 * c; P2.y -= 0.012;
   rightArm.rotation.y = yaw; rightArm.position.lerpVectors(kebab.arm, P2, up);
 }
-const P_C = new THREE.Color();
+const P_C = new THREE.Color(), BAD_C = new THREE.Color();
+// A bad shrimp looks the same on the platter, on your plate and in your hand. Sniff Test makes it greener, then makes it glow.
+const badColor = () => sim?.has('sniff2') ? 0xc8ffb0 : sim?.has('sniff1') ? 0xb8e09a : 0xffffff, badGlow = () => sim?.has('sniff2') ? 0x1f8a22 : 0x000000;      // the model is already bad: Sniff Test only makes it greener
 
 // ---------- Mess ----------
 const MAXMESS = 500, pileOf = (geo, color) => { const m = new THREE.InstancedMesh(geo, std(color), MAXMESS); m.frustumCulled = false; scene.add(m); return m; };
@@ -212,7 +215,7 @@ const THROWN = { shrimp: [6, () => W.shrimpGeo, 0xffffff, 1.5], tail: [18, () =>
 const airPool = Object.fromEntries(Object.entries(THROWN).map(([k, [n, geo, color, scale]]) => { const g = geo(); return [k, Array.from({ length: n }, () => { const m = new THREE.Mesh(g, std(color, { vertexColors: !!g.attributes.color })); m.visible = false; m.scale.setScalar(scale); scene.add(m); return m; })]; }));
 let airborne = [];
 function launch(kind, from, to, o = {}) {
-  const m = airPool[kind].find(m => !airborne.some(a => a.m === m)); if (!m) return o.land?.(); const long = Math.max(0, Math.hypot(to.x - from.x, to.z - from.z) - 2.6);      // the long shots hang in the air
+  const m = airPool[kind].find(m => !airborne.some(a => a.m === m)); if (!m) return o.land?.(to);      /* out of things to throw: it lands at once */ const long = Math.max(0, Math.hypot(to.x - from.x, to.z - from.z) - 2.6);      // the long shots hang in the air
   if (o.geo) m.geometry = o.geo; if (o.color !== undefined) m.material.color.set(o.color); airborne.push({ m, from: { ...xyz(from) }, to: { ...xyz(to) }, t: -(o.wait || 0), dur: (o.dur || 0.5) * (1 + long * 0.14), up: (o.up ?? 0.35) + long * 0.16, land: o.land, flat: kind === 'plate', bounce: o.bounce, spin: kind === 'plate' ? 16 : rnd(8, 15) * (Math.random() < 0.5 ? -1 : 1) });
 }
 const xyz = p => ({ x: p.x, y: p.y, z: p.z });
@@ -227,11 +230,26 @@ function fly(dt) {
   }
   if (done.length) { airborne = airborne.filter(a => !done.includes(a)); for (const a of done) { a.m.visible = false; a.land?.(a.to); } }
 }
+// A platter's pile. Each shrimp has its place: whoever eats takes a good one from the top, or the top bad one when it was a bad one they got,
+// and a shrimp that goes bad turns where it lies. So the bad ones show the odds, and stay put.
+function drawPile(p) {
+  const b = p.badPile, all = p.full, n = Math.max(1, Math.ceil(all * p.left / (p.room === 'exec' && sim ? sim.stock(p.type, 'exec') / sim.suiteGrow * TUNE.suite.most : full(p))))      /* the board's piles look as big as they are */, nb = sim && p.left > 0 && p.bad > 0 ? Math.min(n, b.instanceMatrix.count, Math.max(1, Math.round(n * sim.oddsBad(p)))) : 0;
+  b.visible = p.pile.visible; b.material.color.set(badColor()); b.material.emissive.set(badGlow());
+  let gone = p.gone, sl = p.badSlots, ch = !gone || p.badKey === null; p.badKey = 0;
+  if (!gone || all - gone.size < n) { gone = p.gone = new Set(); sl = p.badSlots = []; ch = true; }      // filled up again: every one back where it was
+  while (sl.length > nb && all - gone.size > n) { const i = Math.max(...sl); sl.splice(sl.indexOf(i), 1); gone.add(i); ch = true; }      // a bad one was eaten
+  while (sl.length > nb) { sl.splice(sl.indexOf(Math.max(...sl)), 1); ch = true; }
+  for (let i = all - 1; i >= 0 && all - gone.size > n; i--) if (!gone.has(i) && !sl.includes(i)) { gone.add(i); ch = true; }      // good ones eaten, from the top
+  for (let i = all - 1; i >= 0 && all - gone.size > n; i--) if (!gone.has(i)) { gone.add(i); sl.includes(i) && sl.splice(sl.indexOf(i), 1); ch = true; }
+  if (sl.length < nb) { const top = []; for (let i = all - 1; i >= 0 && top.length < 60; i--) if (!gone.has(i)) top.push(i); for (let k = 0; sl.length < nb && k < 60; k++) { const i = top[Math.floor(Math.random() * top.length)]; if (i !== undefined && !sl.includes(i)) { sl.push(i); ch = true; } } }
+  if (!ch) return; p.pile.count = all; const A = p.pile.instanceMatrix.array, B = p.pile.base; A.set(B); for (const i of gone) A.fill(0, i * 16, i * 16 + 16);
+  sl.forEach((i, j) => { b.instanceMatrix.array.set(B.subarray(i * 16, i * 16 + 16), j * 16); A.fill(0, i * 16, i * 16 + 16); }); b.count = sl.length; b.instanceMatrix.needsUpdate = p.pile.instanceMatrix.needsUpdate = true;
+}
 // A shrimp you don't want: over to your right, so you can watch it go
 function throwShrimp(items, auto) {
   const go = () => items.forEach((h, i) => {
     const from = reachR.path?.vac || !rightArm.visible ? { x: me.x, y: me.h - 0.3, z: me.z } : worldOf(inHand[i % 2]), a = me.yaw - rnd(0.45, 0.75), clear = [2.1, 1.6, 1.1, 0.7].find(d => !blocked(me.x, me.z, me.x - Math.sin(a) * d, me.z - Math.cos(a) * d)) || 0.6, to = { x: me.x - Math.sin(a) * clear, y: 0.04, z: me.z - Math.cos(a) * clear }; resolve(to, 0.22);
-    launch('shrimp', from, to, { dur: 0.55, up: 0.45, wait: i * 0.06, bounce: true, color: h.bad ? 0x9fae8c : 0xffffff, geo: modelOf(h), land: p => drop(p.x, p.z) });
+    launch('shrimp', from, to, { dur: 0.55, up: 0.45, wait: i * 0.06, bounce: true, color: h.bad ? badColor() : 0xffffff, geo: modelOf(h), land: p => drop(p.x, p.z) });
   });
   audio.noise(0.12, 1100, 0.14); if (auto && reachR.path) return go();
   const h = items[0]; reach(reachR, 0.42, [{ at: 0.34, l: new THREE.Vector3(0.1, -0.08, -0.36) }, { at: 0.6, l: new THREE.Vector3(0.36, 0.0, -0.72), do: p => { go(); p.show = 0; } }], { show: items.length, bad: h.bad, type: h.type, shell: h.shell, lit: h.lit });
@@ -287,8 +305,9 @@ const context = () => ({ table: !!sim.s.seat, platter: platterHere(), watch, cha
 [T.DAD, T.NETWORKER, T.FRIEND, ...T.COWORKERS].forEach((w, i) => people[i].talks = w); boat.talks = T.BOAT;
 const CAST = { HR: hr, 'The Boat Owner': boat, Bartender: bartender, Busboy: busboy, Caterer: caterer, Server: server, Chef: chef, 'The Driver': driver, 'The CEO': ceo, Cook: locals[2] }; for (const p of [...people, ...locals]) if (p.talks) CAST[p.talks.name] ??= p;
 function say(lines, done, skip) { talk = { lines, i: 0, done, skip, behind: { x: me.x + Math.sin(me.yaw) * 1.8, y: 0, z: me.z + Math.cos(me.yaw) * 1.8 } }; mode = 'dialog'; deafen(400); mouse.eat = mouse.sip = mouse.sipFresh = false; showTalk(); }
-function showTalk() { const [who, text, , act] = talk.lines[talk.i]; const h = act?.(); talk.hold = typeof h === 'function' ? h : null; if (!text) return ui.dialog(null);      /* nothing is said: you just watch */ ui.dialog({ who, text, hint: talk.hold ? '' : 'Click to continue' + (talk.skip ? ' (Q to skip all of this)' : '') }); audio.pick(); }
-function skipTalk() { const d = talk.done; talk = null; mode = 'play'; ui.dialog(null); d?.(); }
+function showTalk() { const [who, text, , act] = talk.lines[talk.i]; talk.face = null; const h = act?.(); talk.hold = typeof h === 'function' ? h : null; if (!text) return ui.dialog(null);      /* nothing is said: you just watch */ ui.dialog({ who, text, hint: talk.hold ? '' : 'Click to continue  ·  Q to skip' }); audio.pick(); }
+// Escape goes to the end. A scene made to be skipped just ends; any other first does whatever its remaining lines would have done (a crate taken away, a dent in a door), without the waiting.
+function skipTalk() { if (!talk) return; if (!talk.skip) for (let i = talk.i + 1; i < talk.lines.length; i++) { const a = talk.lines[i][3]; if (typeof a === 'function') try { a(); } catch (e) { console.warn(e); } } const d = talk.done; talk = null; mode = 'play'; ui.dialog(null); d?.(); }
 function waiting() { if (!talk?.hold) return false; if (talk.hold()) return true; talk.hold = null; const [who, text] = talk.lines[talk.i]; if (!text || talk.lines[talk.i][4]) { nextLine(); return true; } ui.dialog({ who, text, hint: 'Click to continue' }); return false; }      // something is happening that you should see to the end
 function nextLine() { if (waiting()) return; if (++talk.i < talk.lines.length) return showTalk(); const d = talk.done; talk = null; mode = 'play'; ui.dialog(null); d?.(); }
 
@@ -372,7 +391,7 @@ function diner(p, dt) {
   else if (d.state === 'load') {
     g.y = 0; face(d.pl.z > g.z ? 0 : Math.PI); const k = Math.min(d.want, Math.floor(d.time / 0.35)); pose(p, false, 1.05 + Math.sin(d.time * 9) * 0.35, 1.4);
     if (!d.n) pl.food.forEach((m, i) => { m.geometry = W.kinds[d.pl.type]; burn(m, d.pl.type === 'flambe' && i % 2 ? 0.6 : 0); });
-    if (k > d.n && d.pl.left > 0) { d.n = k; d.pl.left--; }
+    if (k > d.n && d.pl.left > 0) { d.n = k; sim.takeBad(d.pl, 1); d.pl.left--; }
     if (d.time > d.want * 0.35 + 0.5) { const c = pickChair(); if (!c || !d.n) { if (d.time > 12 || !d.n) { if (d.n) dropPlate(g.x, 0.01, g.z, TUNE.worth.plate); endDine(p); } return; } Object.assign(d, c, { state: 'walk', time: 0 }); pose(p, false, 0, 1.4); }
   } else if (d.state === 'walk') {
     const st = sim.s.seat; if (st && st.t === d.t && st.c === d.c) { const o = 1 - d.c; d.c = -1; if (!taken(d.t, o)) d.c = o; else { const c = pickChair(); if (!c) { dropPlate(g.x, 0.01, g.z, TUNE.worth.plate); endDine(p); return; } Object.assign(d, c); } }   // you took their chair
@@ -491,19 +510,20 @@ function errand(p, dt, wanted, act) {
 }
 function helpers(dt) {
   const s = sim.s;
-  errand(busboy, dt, () => sim.has('staff_trash') && calm() && s.carry - sim.saving >= 8, () => { const g = busboy.group.position; pour(s.carry - sim.saving, sim.onPlate, { x: g.x, y: 1.05, z: g.z }); throwStack(s.stack.length, { x: g.x, y: 1.05, z: g.z }); const n = sim.deposit(true); ui.toast(`Busboy: "${sim.saving ? 'I\'ll leave you the tails. Chef asked.' : 'I\'ll take that.'}" +${n} mess banked.`); });
+  const loose = () => s.carry - sim.saving - (sim.forChef ? s.stack.reduce((a, n) => a + n, 0) : 0);      /* while you collect tails for Chef, he leaves your plates too */
+  errand(busboy, dt, () => sim.has('staff_trash') && calm() && loose() >= 8, () => { const g = busboy.group.position; pour(loose(), sim.onPlate, { x: g.x, y: 1.05, z: g.z }); if (!sim.forChef) throwStack(s.stack.length, { x: g.x, y: 1.05, z: g.z }); const n = sim.deposit(true, sim.forChef); ui.toast(`Busboy: "${sim.saving ? s.stack.length ? 'I\'ll leave you the tails and the plates. Chef asked.' : 'I\'ll leave you the shrimp tails. Chef asked.' : 'I\'ll take that.'}" +${n} mess banked.`); });
   errand(server, dt, () => sim.has('staff_refill') && calm() && !s.drink && s.lastKind && s.banked >= sim.price(s.lastKind), () => { if (sim.order(s.lastKind) === 'ok') { const g = server.group.position; ANIM.glass({ x: g.x, y: 1.2, z: g.z }); ui.toast(`Server: "${pickOne(['Another.', 'You looked empty.', 'Don\'t get up.'])}"`); } });
 }
 // Locking in a staff upgrade: the person it is about walks up and has a word.
 const SCENES = {
   staff_name: [bartender, [['Bartender', 'You\'ve cleaned more of this floor than the company that cleans this floor.'], ['You', 'Thank you.'], ['Bartender', 'Twenty percent off, from now on. Call me by my name.'], ['You', 'What\'s your name?'], ['Bartender', 'Let\'s not ruin it.']]],
-  staff_trash: [busboy, [['Busboy', 'You\'ve got a napkin in your pocket. You\'ve got eleven.'], ['You', 'They\'re for the deal.'], ['Busboy', 'Give them here. I\'ll run them to the bin, and you keep the points.'], ['You', 'Why would you do that?'], ['Busboy', 'You\'re the first person tonight to hand me something on purpose.']]],
+  staff_trash: [busboy, [['Busboy', 'You\'ve got napkins in your pocket.'], ['You', 'They\'re for the deal.'], ['Busboy', 'Give them here. I\'ll run them to the bin, and you keep the points.'], ['You', 'Why would you do that?'], ['Busboy', 'Just trying to get ahead of this mess.']]],
   staff_bags: [bartender, [['Bartender', 'You\'re carrying that in your pockets.'], ['You', 'And on a plate.'], ['Bartender', 'There are garbage bags behind the bar. Take this roll. Take another when it runs out.'], ['You', 'I can go behind the bar?'], ['Bartender', 'You can reach behind the bar. Let\'s start there.']]],
-  staff_bins: [cleaners[0], [['Cleaner', 'We had a meeting about you. We\'ve decided you can move the bins.'], ['You', 'I\'ve been drinking.'], ['Cleaner', 'We know. We looked at everyone here, and your judgment was still the best.'], ['You', 'Where do you want them?'], ['Cleaner', 'Nobody\'s ever asked me that.']]],
-  staff_plate: [caterer, [['Caterer', 'The kitchen has a chart. You\'re the chart.'], ['You', 'Is that good?'], ['Caterer', 'It goes up. From now on, stay where you are. We\'ll bring the plates to you.'], ['You', 'With sauce?'], ['Caterer', 'We know your sauce.']]],
-  staff_us: [busboy, [['Busboy', 'We had another vote.'], ['You', 'What about?'], ['Busboy', 'You. It was unanimous. One of the cleaners cried.'], ['Busboy', 'From now on you empty a platter, and it\'s full again before you\'ve wiped your mouth.'], ['You', 'Do I have to wear the jacket?'], ['Busboy', 'You have to stop asking what\'s in the freezer.']]],
-  staff_mop: [caterer, [['Caterer', 'We held a vote. Mop the puddles, or quit. Quitting won.'], ['You', 'I don\'t mind them.'], ['Caterer', 'We know. We\'d like that to carry on. Five times what you\'re getting.'], ['You', 'Five times?'], ['Caterer', 'They said I could go up to ten. I shouldn\'t have told you that.']]],
-  staff_refill: [server, [['Server', 'I\'ve been told to keep your glass full.'], ['You', 'By who?'], ['Server', 'By you. An hour ago. You were very clear.'], ['You', 'Is that a good idea?'], ['Server', 'That isn\'t on my form.']]],
+  staff_bins: [cleaners[0], [['Cleaner', 'We had a meeting about you. We\'ve decided you can move the bins.'], ['You', 'I\'ve been drinking.'], ['Cleaner', 'We know. We looked at everyone here, and your judgment was still the best.'], ['You', 'Where do you want them?'], ['Cleaner', 'The fact that you ask these questions is why we\'re putting you in charge.']]],
+  staff_plate: [caterer, [['Caterer', 'The kitchen has a chart. A chart of where the shrimp goes. You are the chart.'], ['You', 'Is that good?'], ['Caterer', 'It goes up. From now on, we\'ll bring the plates to you.'], ['You', 'With sauce?'], ['Caterer', 'We know your sauce.']]],
+  staff_us: [busboy, [['Busboy', 'We had another vote.'], ['You', 'What about?'], ['Busboy', 'You. It was unanimous. One of the cleaners cried.'], ['Busboy', 'From now on you empty a platter, and it\'s full again before you\'ve wiped your mouth.']]],
+  staff_mop: [caterer, [['Caterer', 'We held a vote. No one wants to mop the puddles.'], ['You', 'I don\'t mind them.'], ['Caterer', 'We know. We\'d like that to carry on. Five times what you\'re getting.'], ['You', 'Five times!?'], ['Caterer', 'They said I could go up to ten. ...I probably shouldn\'t have told you that.']]],
+  staff_refill: [server, [['Server', 'I\'ve been told to keep your glass full.'], ['You', 'By who?'], ['Server', 'The staff. They appreciate all the help you\'ve been giving them.'], ['You', 'Is that a good idea?'], ['Server', 'The more you drink, the more you seem to clean. The drinks still cost you the same as before.'], ['Server', 'You just don\'t have to go to the bar for a refill. You do need to go to the bar to change your drink, though.']]],
 };
 let scene2 = null;
 function staffScene(id) {
@@ -522,7 +542,7 @@ function sceneStep(dt) {
 // ---------- Catering ----------
 let job = null; const full = p => sim ? sim.stock(p.type, p.room) : TUNE.roomStock[p.type] || TUNE.stock;
 function catering(dt) {
-  for (const p of W.platters) { p.age += dt; if (TUNE.rare[p.type]) p.age = 0; if (sim?.refill(p.type) === Infinity) { p.left = 0; p.wait = null; continue; } if (p.room) { if (p.left <= 0 || sim.freshness(p) <= 0.02) { if (p.left > 0 || (p.wait = (p.wait ?? sim.refill(p.type)) - dt) < 0) { p.wait = null; p.left = full(p); p.age = 0; if (near(p, 8)) audio.ding(); } } continue; } if (p.left > 0 && (p.nib = (p.nib ?? rnd(0, TUNE.nibble)) - dt) < 0) { p.nib = TUNE.nibble; p.left--; } }
+  for (const p of W.platters) { p.age += dt; if (TUNE.rare[p.type]) p.age = 0; sim?.rot(p, dt); if (sim?.refill(p.type) === Infinity) { p.left = 0; p.wait = null; continue; } if (p.room === 'exec') continue;      /* the board's caterers see to those */ if (p.room) { if (p.left <= 0 || sim.freshness(p) <= 0.02) { if (p.left > 0 || (p.wait = (p.wait ?? sim.refill(p.type)) - dt) < 0) { p.wait = null; p.left = full(p); p.age = 0; p.bad = 0; if (near(p, 8)) audio.ding(); } } continue; } if (p.left > 0 && (p.nib = (p.nib ?? rnd(0, TUNE.nibble)) - dt) < 0) { p.nib = TUNE.nibble; p.left--; } }
   const g = caterer.group.position; caterer.phase += dt; if (homing.has(caterer)) return;
   if (!job) {
     // First make sure there is a fresh one of each kind somewhere, then deal with whatever is empty or ancient
@@ -539,7 +559,7 @@ function catering(dt) {
   steer(caterer, to.x, to.z, TUNE.catererSpeed, dt); animate(caterer, dt);
   if (job.plate && !job.back) { if (near(g, sim.s.seat ? 2 : 1.4)) { sim.servedPlate(HOUSE[room()]); sim.s.plainNow = false; ANIM.plate({ x: g.x, y: 1.2, z: g.z }); audio.ding(); ui.toast('Caterer: "Your usual."'); tray.visible = false; job.back = true; job.t = 0; } return; }
   if (Math.hypot(to.x - g.x, to.z - g.z) < 0.6 || job.t > 30) {
-    if (job.back) { job = null; g.set(40, 0, -12); } else { p.left = TUNE.stock; p.age = 0; tray.visible = false; job.back = true; job.t = 0; if (near(p, 5)) audio.ding(); }
+    if (job.back) { job = null; g.set(40, 0, -12); } else { p.left = TUNE.stock; p.age = 0; p.bad = 0; tray.visible = false; job.back = true; job.t = 0; if (near(p, 5)) audio.ding(); }
   }
 }
 function startChat(p, caught) {
@@ -657,8 +677,8 @@ function theDeal() {
   busboy.task = busboy.aim = null; busboy.bend = 0; bow(busboy, 0); busboy.group.position.set(busboy.home.x, 0, busboy.home.z);
   const bx = me.x + Math.sin(me.yaw) * 1.8, bz = me.z + Math.cos(me.yaw) * 1.8;      // whatever you did, the floor behind you is a disgrace
   for (let i = 0; i < 34; i++) { const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * 1.1; drop(bx + Math.cos(a) * r, bz + Math.sin(a) * r, i % 3 ? 'tail' : 'napkin'); }
-  say([[BAR, 'That\'s enough for you, pal.'], [BUS, 'Boss, we\'re drowning back there. There\'s too much garbage. I\'ve never seen this level of filth.'], [BUS, 'These people are animals.'], ['', '(Everyone looks at the floor behind you.)', 'behind'],
-    [YOU, 'Hey, how about I help you clean, and you don\'t cut me off?'], [BAR, '...'], [BAR, 'Ten mess, one beer. Thirty gets you liquor. A plate counts for more than a tail. I\'ve had worse arrangements with the bank.'],
+  say([[BAR, 'That\'s enough for you, pal.'], [BUS, 'Boss, we\'re drowning in trash out here. There\'s too much garbage! I\'ve never seen this level of filth.'], [BUS, 'These "people" are animals!'], ['', '', 'behind', () => { const t = clock; return () => clock - t < 2; }],
+    [YOU, 'Hey... I could help you clean... and you don\'t cut me off?'], [BAR, '...'], [BAR, 'Ten mess, one beer. Thirty gets you liquor. A plate counts for more than a shrimp tail. I\'ve had worse arrangements.'],
     [BUS, 'See garbage, click garbage. Anybody\'s, not just yours. Bins have the green signs.']], () => { sim.s.deal = true; sim.s.memory = 'Making a deal about garbage'; save('deal'); });
 }
 
@@ -787,7 +807,7 @@ function teachMop() {
   // Only point at a mop, or a puddle, that you can see from here
   const clear = o => { const d = Math.hypot(o.x - me.x, o.z - me.z), k = 1 - 0.6 / d; return d > 1 && !blocked(me.x, me.z, me.x + (o.x - me.x) * k, me.z + (o.z - me.z) * k, true); };
   spill(TUNE.mopQuest.want); const m = W.mops.find(m => !m.room && clear(m)), p = puddles().sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0], mop = m && { x: m.x, y: 0.15, z: m.z, fov: Math.max(14, 130 / Math.hypot(m.x - me.x, m.z - me.z)) }, spot = { x: p.x, y: 0.02, z: p.z };
-  say([[BUS, 'Mops live in the yellow buckets. There\'s one by the restrooms and one by the patio door. Click one to take it.', mop], [BUS, 'Stand over a puddle and hold click until it\'s gone.', spot], [YOU, 'And then I find a bin?'], [BUS, 'There\'s nothing to carry. It goes straight into your bank. A dirty plate is five mess. A puddle is forty.'], [YOU, 'Why so much?'], [BUS, 'Have you seen it?', spot], [BUS, 'Press Q when you\'re done and the mop goes back. Three puddles. I\'ll be over here, facing the wall.']],
+  say([[BUS, 'Mops are found in the yellow buckets. There\'s one by the restrooms and one by the patio door. Click one to take it.', mop], [BUS, 'Stand over a puddle and hold click until it\'s gone.', spot], [YOU, 'And then I find a bin?'], [BUS, 'There\'s nothing to carry. It goes back in the bucket. A dirty plate is five mess. A puddle is forty.'], [YOU, 'Why so much?'], [BUS, 'Have you seen it?', spot], [BUS, 'Press Q when you\'re done and the mop goes back. Three puddles right now. I\'ll be over here, facing the wall.']],
     () => { sim.startQuest('mop', TUNE.mopQuest.want); findMop = clock + 60; });
 }
 function talkHR() {
@@ -798,12 +818,12 @@ function talkHR() {
 }
 function talkBusboy() {
   const s = sim.s, q = s.quest;
-  if (q?.id === 'plates' && q.n >= q.want) return say([[BUS, 'Twelve plates. I counted. I counted again, because it was nice.'], [BUS, 'There\'s wine behind the bar that isn\'t on the menu. Tell them I sent you.'], [BUS, 'And thanks for the tails. Chef wants every one of them.'], [YOU, 'What for?'], [BUS, 'Where I trained, the tails go out with the trash. That\'s what a tail is. It\'s how you know you\'re done.'], [YOU, 'And here?'], [BUS, 'Here they go back in.']], () => { sim.finishQuest('wine'); s.mopAt = s.time + TUNE.mopQuest.wait; s.memory = 'Earning the good wine'; save('q-plates'); });
+  if (q?.id === 'plates' && q.n >= q.want) return say([[BUS, 'Twelve plates. I counted. Thank you!'], [BUS, 'There\'s wine behind the bar that isn\'t on the menu. Tell them I sent you.'], [BUS, 'And thanks for the shrimp tails. Chef wants every one of them.'], [YOU, 'The tails? What for?'], [BUS, 'Where I trained, the shrimp tails go out with the trash.'], [YOU, 'And here?'], [BUS, 'Here they have a different purpose.']], () => { sim.finishQuest('wine'); s.mopAt = s.time + TUNE.mopQuest.wait; s.memory = 'Earning the good wine'; save('q-plates'); });
   if (q?.id === 'plates') return say([[BUS, `${q.want - q.n} more plates. They're on the tables. They're always on the tables.`]]);
   if (busboyReady()) return ask(busboy, BUS, 'I have forty plates out there and two hands. If you bus twelve of them, I\'ll owe you something.', [['I\'ll bus the plates.', () => { sim.startQuest('plates', TUNE.platesQuest.want); ui.toast('Pick up 12 dirty plates.', 'big', 5000); }], ['Not right now.', null]]);
-  if (q?.id === 'mop' && q.n >= q.want) return say([[BUS, 'You did the edges.'], [YOU, 'Isn\'t that how you do it?'], [BUS, 'It is. I\'d just never seen it.'], [BUS, `The staff passed a hat. It\'s ${TUNE.mopQuest.pay} mess. There\'s a button in there too. Ignore the button.`], [BUS, 'If it ever stops being worth your time, say so. Nobody wants to go back to doing it.']], () => { dropMop(); sim.finishQuest(); s.banked += TUNE.mopQuest.pay; s.memory = 'Learning to mop'; save('q-mop'); });
+  if (q?.id === 'mop' && q.n >= q.want) return say([[BUS, 'You did it all!'], [YOU, 'Isn\'t that what you wanted?'], [BUS, 'It is. I\'d just never seen someone do it.'], [BUS, `The staff passed a hat. It\'s ${TUNE.mopQuest.pay} mess.`], [BUS, 'If it ever stops being worth your time, just stop. Nobody wants to go back to doing it.']], () => { dropMop(); sim.finishQuest(); s.banked += TUNE.mopQuest.pay; s.memory = 'Learning to mop'; save('q-mop'); });
   if (q?.id === 'mop') { if (s.mop === null) findMop = clock + 20; return say([[BUS, s.mop === null ? 'The mops are in the yellow buckets. I\'d hand you one, but I\'d have to touch it.' : `${q.want - q.n} to go. Stand over it and hold click. Breathe through your mouth.`]]); }
-  if (mopReady()) return ask(busboy, BUS, 'People have started being sick on the floor. There\'s a mop. Nobody will make eye contact with it.', [['I\'ll do it. How does it work?', teachMop], ['Not right now.', () => { s.mopAt = s.time + 60; }]]);
+  if (mopReady()) return ask(busboy, BUS, 'People have started being sick on the floor. There\'s a mop. Nobody will make eye contact with it. If you mop up, it\'ll count as more mess.', [['I\'ll do it. How does it work?', teachMop], ['Not right now.', () => { s.mopAt = s.time + 60; }]]);
   if (stress > 0.6) return say([[BUS, pickOne(T.CLEANERS[2])]]); if (!s.deal) return say([[BUS, 'Do you know how many napkins are on this floor? I do.']]);
   const k = s.qdone.quick ? 'after' : s.been_kitchen ? 'seen' : 'before'; say(deal('busboy ' + k, T.BUSBOY[k]).map((l, i) => [i % 2 ? YOU : BUS, l]));
 }
@@ -930,7 +950,7 @@ function talkChef() {
   }
   if (tailsReady() && !chefOwes()) return ask(chef, 'Chef', T.TAILS.ask, [['What does it need?', () => say(crateLines(T.TAILS.brief(ui.fmt(Math.floor(s.shrimp)))), () => { sim.startQuest('tails', TUNE.tails.want); ui.toast('Pick up shrimp tails, loose or on dirty plates, and take them to Chef. Bins and the busboy will leave you the tails.', 'big', 7000); })], ['I\'m busy.', () => { s.tailsAt = s.time + TUNE.tails.wait; }]]);
   if (crateReady() && !chefOwes()) return ask(chef, 'Chef', T.CRATE.ask, [['What was delivered?', () => say(crateLines(T.CRATE.brief), () => { s.crate = { room: 'dock', ...DOCK.crate, held: false }; s.signed = false; s.open.dock = true; delete s.been_dock; sim.startQuest('crate', 1); })], ['I\'m busy.', () => { s.crateAt = s.time + TUNE.crate.wait; }]]);
-  if (q?.id === 'quick' && q.n >= q.want) return say([['Chef', 'Thoughts?'], [YOU, 'One of them twitched.'], ['Chef', 'Which one?'], [YOU, 'Is that the feedback you need?'], ['Chef', 'That\'s the only feedback I need.'], ['Chef', 'Tell the bar you\'re drinking from the top shelf. Say it was me. Don\'t say why.'], ['', '(Something bumps against the inside of the freezer door. Once, politely.)', W.freezer, () => rattle([[0.9, 0.8]])]], () => { sim.finishQuest('top'); s.memory = 'Giving quick feedback'; save('q-quick'); });
+  if (q?.id === 'quick' && q.n >= q.want) return say([['Chef', 'Thoughts?'], [YOU, 'One of them twitched.'], ['Chef', 'Which one?'], [YOU, 'Is that the feedback you need?'], ['Chef', 'That\'s the only feedback I need.'], ['Chef', 'Also, the fact you survived is a good sign.'], ['Chef', 'Tell the bar you\'re drinking from the top shelf. Say it was me. Don\'t say why.'], ['', '(Something bumps against the inside of the freezer door. Once, politely.)', W.freezer, () => rattle([[0.9, 0.8]])]], () => { sim.finishQuest('top'); s.memory = 'Giving quick feedback'; save('q-quick'); });
   if (chefOwes() && !chefReady()) return say([['Chef', 'You inhaled it. The whole tank. I\'ve only read about that.'], [YOU, 'Is that bad?'], ['Chef', 'It\'s the nicest thing anyone has done with my food.'], ...RESERVE], () => { giveReserve(); save('reserve'); });
   if (q?.id === 'quick') return say([['Chef', 'The counter. Three of them. They have numbers. Don\'t ask about the numbers.']]);
   if (benchNow() && benchNow() !== 'pot' && !s.benched) { s.benched = true; return say([['Chef', T.BENCH[benchNow()]]]); }
@@ -942,7 +962,7 @@ function talkChef() {
     ['Chef', 'So I think you and I might be alike, in ways. I think you might be able to appreciate what I\'m trying to accomplish here.'],
     ['', '(The freezer door shakes.)', W.freezer, () => rattle([[0.9, 0.9], [1.25, 0.7], [1.8, 1.3], [2.5, 1.1]])],      // once you are looking
     ['Chef', 'I need someone with your... special abilities to help me test the early prototypes of my creation.'],
-    ['Chef', 'There are three. Try them, and tell me how they feel.'], [YOU, 'How I feel, or how the shrimp feel?'], ['Chef', '...'], ['Chef', 'That\'s very good. Write that down.'], ...(chefOwes() ? RESERVE : [])], () => { if (chefOwes()) giveReserve(); sim.startQuest('quick', TUNE.chefWants); ui.toast('Try the three prototypes on Chef\'s counter.', 'big', 5500); })], ['I\'m busy.', () => { s.chefNo++; s.chefNext = s.peak * 2; }]]);
+    ['Chef', 'There are three. Try them, and tell me how they feel.'], [YOU, 'How I feel, or how the shrimp feel?'], ['Chef', '...'], ['Chef', 'That\'s for you to decide.'], ...(chefOwes() ? RESERVE : [])], () => { if (chefOwes()) giveReserve(); sim.startQuest('quick', TUNE.chefWants); ui.toast('Try the three prototypes on Chef\'s counter.', 'big', 5500); })], ['I\'m busy.', () => { s.chefNo++; s.chefNext = s.peak * 2; }]]);
 }
 // Nobody stands between you and what you are being shown. Anyone who does steps aside; someone sitting down can't, so they are not drawn until it is over.
 const aside0 = new Map(), hiddenNow = new Set(), fixed = [bartender, ceo, ...locals];
@@ -999,9 +1019,29 @@ function speech() {
 // The chart keeps up with you, and the board notices every time you have eaten half as much again.
 let revisedAt = 0, coughAt = 0, chartT = 0, clap = 0;
 function suiteStep(dt) {
-  const s = sim.s; T.COUNT.now = Math.floor(s.shrimp).toLocaleString('en-US'); if (room() !== 'exec') { clap = 0; return; }
+  suiteCrewStep(dt); const s = sim.s; T.COUNT.now = Math.floor(s.shrimp).toLocaleString('en-US'); if (room() !== 'exec') { clap = 0; return; }
   if ((chartT -= dt) < 0) { chartT = 0.4; W.chart(T.COUNT.now); } if (!clap) clap = s.peak * 1.5;
   if (mode === 'play' && s.peak >= clap && clock > quiet) { clap = s.peak * 1.5; const t = deal('applause', T.APPLAUSE); ui.toast(t, '', 4500); if (t.includes('applauds')) for (let i = 0; i < 9; i++) setTimeout(() => audio.noise(0.04, 1500 + Math.random() * 900, 0.2), i * 95 + Math.random() * 40); }
+}
+// The board's caterers, one to a platter. Each waits by the wall with a full tray, and the moment their platter is empty, brings it more.
+const suiteCrew = W.platters.filter(p => p.room === 'exec').map((p, i) => {
+  const home = { x: p.x + (p.x < SUITE.cx ? -3 : 3), z: p.z + 2.3 }, c = addPerson(i ? { suit: 0xf2f2f2, skin: 0x8d5b3d, hair: 0x1a1410, style: 'bob' } : { suit: 0xf2f2f2, skin: 0xe8bd98, hair: 0x7a4a2a }, home.x, home.z, 'staff'), t = tray.clone(true);
+  t.traverse(m => { if (m.isMesh) m.material = m.material.clone(); }); t.children.forEach((m, j) => { if (j) m.geometry = modelOf({ type: p.type }); }); c.group.add(t); return { c, p, home, t, go: false, back: false, wait: null, t0: 0 };
+});
+let suiteSaid = 0;
+function suiteCrewStep(dt) {
+  for (const k of suiteCrew) {
+    const { c, p, home } = k, g = c.group.position, R = sim.refill(p.type); k.t.visible = !k.back;
+    if (!k.go) {
+      if (p.left <= 0 && R < Infinity && (k.wait ??= Math.max(0, R - 2)) !== null && (k.wait -= dt) <= 0) { k.go = true; k.back = false; k.wait = null; k.t0 = 0; }
+      else { if (Math.hypot(home.x - g.x, home.z - g.z) > 0.3) steer(c, home.x, home.z, 2.2, dt); else { k.back = false; c.yaw = Math.atan2(p.x - g.x, p.z - g.z) + Math.sin(clock * 2.3 + p.x) * 0.5; } animate(c, dt); continue; }
+    }
+    k.t0 += dt; const to = { x: p.x + (home.x > p.x ? 0.9 : -0.9), z: p.z + 1.05 }; steer(c, to.x, to.z, 2.8, dt); animate(c, dt);      // they hurry
+    if (Math.hypot(to.x - g.x, to.z - g.z) < 0.5 || k.t0 > 6) {
+      p.left = full(p); p.age = 0; p.bad = 0; p.wait = null; k.go = false; k.back = true;
+      if (room() === 'exec') { if (near(p, 9)) audio.ding(); if (!aside && clock > suiteSaid) { suiteSaid = clock + rnd(14, 24); const say = deal('suiteStaff', T.SUITE_STAFF); aside = { p: c, say, t: speakFor(say), name: 'Caterer', staff: true }; } }
+    }
+  }
 }
 // ---------- The Thief ----------
 // Comes up behind you while you eat, and takes what you have. Looked at, they were never doing anything. What they get away with stays in their pockets until you catch them.
@@ -1014,7 +1054,7 @@ const thiefSays = (text, t) => { aside = { p: thief, say: text, t: t || speakFor
 const yourPlatter = () => sim.s.seat ? null : W.platters.find(p => Math.abs(me.x - p.x) < 2.6 && Math.abs(me.z - p.z) < 1.75 && (p.left > 0 || sim.has('vacuum') && sim.refill(p.type) < Infinity)) || null;
 function mark() {                                             // what there is to take
   const s = sim.s; if (s.hand.length && (s.hand[0].held || !s.fromPlatter) || !s.hand.length && s.plate.length) return () => { const it = sim.robbed(); return it && { n: 1, type: it.type, bad: it.bad, worth: sim.worth(it) }; };
-  const p = yourPlatter(), all = sim.has('vacuum'); if (!p) return null; const grab = () => { const n = all ? p.left : Math.min(THIEF.take, p.left); p.left -= n; return { n, all, type: p.type, bad: all && Math.random() < Math.min(THIEF.sick, sim.spoilChance(p.age) * n * (TUNE.rare[p.type] ? 0 : 1)), worth: n * SHRIMP[p.type].n }; }; grab.empty = p.left <= 0; return grab;
+  const p = yourPlatter(), all = sim.has('vacuum'); if (!p) return null; const grab = () => { const n = all ? p.left : Math.min(THIEF.take, p.left), bad = sim.takeBad(p, n) > 0; p.left -= n; return { n, all, type: p.type, bad, worth: n * SHRIMP[p.type].n }; }; grab.empty = p.left <= 0; return grab;
 }
 function bounds() { const r = W.rooms[room()]; return r ? { x0: r.cx - r.w / 2 + 0.7, x1: r.cx + r.w / 2 - 0.7, z0: r.cz - r.d / 2 + 0.7, z1: r.cz + r.d / 2 - 0.7 } : { x0: -13, x1: 13, z0: -25, z1: -1.2 }; }
 function behindYou() { const b = bounds(); for (let i = 0; i < 24; i++) { const w = i < 8 ? 0.7 : 1.7, a = me.yaw + rnd(-w, w), d = rnd(3, 7), q = { x: me.x + Math.sin(a) * d, z: me.z + Math.cos(a) * d }; if (q.x < b.x0 || q.x > b.x1 || q.z < b.z0 || q.z > b.z1) continue; const at = { ...q }; resolve(q, 0.35); if (Math.hypot(at.x - q.x, at.z - q.z) < 0.05 && !blocked(me.x, me.z, q.x, q.z, true)) return q; } return null; }
@@ -1070,7 +1110,7 @@ function thiefStep(dt) {
   } else if (h.state === 'give') {                             // Loss Prevention
     const pl = yourPlatter(); if (!pl && (h.idle += dt) > 8 || h.t > 45) { h.state = 'leave'; h.t = 0; swag.tray.visible = false; } const x = me.x + Math.sin(me.yaw) * 0.85, z = me.z + Math.cos(me.yaw) * 0.85, k = Math.hypot(x - g.x, z - g.z);
     if (k > 0.2) steer(p, x, z, THIEF.sneak * 1.4, dt); else p.yaw = Math.atan2(me.x - g.x, me.z - g.z); animate(p, dt); g.y *= 0.3; dark = Math.max(0, Math.min(1, (4 - d) / 2.6)); if ((pat -= dt) < 0) { pat = 0.42; audio.noise(0.05, 260, 0.05 + 0.12 * dark); }
-    if (pl && d < 1.4 && pl.left < full(pl) / 2) { pl.left = full(pl); pl.age = 0; pl.wait = null; for (const m of swag.heap) m.geometry = W.kinds[pl.type]; swag.tray.visible = false; h.state = 'leave'; h.t = 0; thiefSays(deal('give', T.THIEF.give)); audio.ding(); ui.toast(`Loss Prevention left you ${full(pl)} ${SHRIMP[pl.type].name.toLowerCase()}.`.replace('flambe.', 'flambes.').replace('prototype.', 'prototypes.'), 'big', 4500); }
+    if (pl && d < 1.4 && pl.left < full(pl) / 2) { pl.left = full(pl); pl.age = 0; pl.bad = 0; pl.wait = null; for (const m of swag.heap) m.geometry = W.kinds[pl.type]; swag.tray.visible = false; h.state = 'leave'; h.t = 0; thiefSays(deal('give', T.THIEF.give)); audio.ding(); ui.toast(`Loss Prevention left you ${full(pl)} ${SHRIMP[pl.type].name.toLowerCase()}.`.replace('flambe.', 'flambes.').replace('prototype.', 'prototypes.'), 'big', 4500); }
   } else if (h.state === 'run') {
     const to = h.path[0]; steer(p, to.x, to.z, THIEF.flee, dt); animate(p, dt); if (Math.hypot(to.x - g.x, to.z - g.z) < 0.8 || h.leg > 5) { h.path.shift(); h.leg = 0; } h.leg = (h.leg || 0) + dt;
     if (!h.path.length || h.t > 16 && !seen || h.t > 40) { ui.toast(s.stash ? `They got away. They have ${ui.fmt(s.stash)} of your shrimp in their pockets.` : 'They got away.', 'bad', 5500); return thiefOff(s.quest?.id === 'thief' ? THIEF.hunt : THIEF.every); }
@@ -1139,7 +1179,7 @@ function targets() {
     const sauceLabel = (k, n = ['cocktail', 'lemon', 'horseradish'].indexOf(k) + 1) => sim.has('m_sauce') ? s.active === k ? `You're using your own ${SAUCES[k]} (${n})` : `Switch to your own ${SAUCES[k]} (${n})` : sim.looseCup && !s.havePlate ? s.cup?.dips ? s.cup.kind === k ? `Top up your little cup of ${SAUCES[k]}` : `Swap to a little cup of ${SAUCES[k]}` : `Take a little cup of ${SAUCES[k]}` : !sim.looseCup && s.havePlate && s.sauced && !(sim.usedPlate) ? 'One sauce per plate' : `Fill your cup with ${SAUCES[k]}`;
     for (const k in SAUCES) add(a[k], 2.4, sauceLabel(k), () => { if (attempt(sim.fillSauce(k)) === 'ok' && !sim.has('m_sauce')) ANIM.sauce(a[k], k); });
     const along = (p.z - me.z) / ray.z, lookX = along > 0 && along < 4 ? me.x + ray.x * along : me.x;      // the part of the platter you are looking at
-    const pile = { x: Math.max(p.x - 0.8, Math.min(p.x + 0.8, lookX)), y: 1.1, z: p.z, r: 0.62, platter: p }, serve = () => { const r = sim.serve(p.age, p.type); if (r === 'ok') { p.left--; audio.pick(); ANIM.serve({ x: pile.x + rnd(-0.15, 0.15), y: 1.12, z: pile.z + 0.22 * Math.sign(me.z - pile.z) }); } else if (r !== 'full' || !serving) attempt(r); serving = true; };
+    const pile = { x: Math.max(p.x - 0.8, Math.min(p.x + 0.8, lookX)), y: 1.1, z: p.z, r: 0.62, platter: p }, serve = () => { const r = sim.serve(p.age, p.type, p); if (r === 'ok') { p.left--; audio.pick(); ANIM.serve({ x: pile.x + rnd(-0.15, 0.15), y: 1.12, z: pile.z + 0.22 * Math.sign(me.z - pile.z) }); } else if (r !== 'full' || !serving) attempt(r); serving = true; };
     const what = p.type === 'cocktail' ? '' : p.type === 'fried' && p.age > TUNE.coldAt ? `Cold fried shrimp (${TUNE.coldWorth} each, not ${SHRIMP.fried.n}): ` : `${SHRIMP[p.type].name}: `;
     if (p.left <= 0) add(pile, 2.4, sim.refill(p.type) === Infinity ? 'Empty. It comes from Chef. Chef had nobody to try it.' : TUNE.rare[p.type] ? `Empty. More in ${Math.ceil(Math.max(0, Math.min(p.wait ?? 99, sim.refill(p.type))))} seconds.` : 'Empty. Somebody is bringing more.', null);
     else if (sim.canVacuum) add(pile, 2.4, `${what}hold to inhale`, null, { eat: true, alt: serve, hold: 0.3 });
@@ -1151,8 +1191,8 @@ function targets() {
     const b = W.barItems;
     if (s.step === 6) add(b.welcome, 2.8, 'Take the Welcome Cocktail', () => { if (sim.tongsBusy()) return attempt('tongs'); sim.order('welcome'); ANIM.glass(b.welcome); s.step = 7; });
     else if (s.step >= 8) {
-      add(b.beer, 2.8, s.deal ? `Beer, ${sim.price('beer')} mess` : 'Beer, free', () => buy('beer'));
-      add(b.liquor, 2.8, `Well liquor, ${sim.price('liquor')} mess`, () => buy('liquor')); for (const k of ['wine', 'top', 'reserve', 'moonshine']) if (s.cellar[k]) add(b[k], 2.8, `${DRINKS[k].name}, ${sim.price(k)} mess`, () => buy(k)); if (sim.has('staff_bags')) add(b.bags, 2.8, s.bags >= TUNE.bagRoll ? 'You have a full roll of garbage bags' : `Take a roll of garbage bags (you have ${s.bags || 0})`, () => { if (s.bags >= TUNE.bagRoll) return hint('One roll at a time.'); s.bags = TUNE.bagRoll; audio.noise(0.25, 2600, 0.2); ANIM.mess(b.bags); ui.toast(`Garbage bags: ${s.bags}. Carry ${TUNE.bag} more while you have one.`, 'big', 5000); }); add(b.green, 4.6, 'What\'s the green bottle?', () => say([[BAR, 'Not tonight.']]));
+      add(b.beer, 2.8, s.deal ? `Beer, ${sim.price('beer')} mess: ${DRINKS.beer.note}` : 'Beer, free', () => buy('beer'));
+      add(b.liquor, 2.8, `Well liquor, ${sim.price('liquor')} mess: ${DRINKS.liquor.note}`, () => buy('liquor')); for (const k of ['wine', 'top', 'reserve', 'moonshine']) if (s.cellar[k]) add(b[k], 2.8, `${DRINKS[k].name}, ${sim.price(k)} mess: ${DRINKS[k].note}`, () => buy(k)); if (sim.has('staff_bags')) add(b.bags, 2.8, s.bags >= TUNE.bagRoll ? 'You have a full roll of garbage bags' : `Take a roll of garbage bags (you have ${s.bags || 0})`, () => { if (s.bags >= TUNE.bagRoll) return hint('One roll at a time.'); s.bags = TUNE.bagRoll; audio.noise(0.25, 2600, 0.2); ANIM.mess(b.bags); ui.toast(`Garbage bags: ${s.bags}. Carry ${TUNE.bag} more while you have one.`, 'big', 5000); }); add(b.green, 4.6, 'What\'s the green bottle?', () => say([[BAR, 'I don\'t think that\'s happening.']]));
     }
   }
   if (s.step >= 8) {
@@ -1366,19 +1406,21 @@ function flunked() {
     for (const a of [0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2, 3.1]) for (const d of [1.8, 1.4]) { const q = { x: me.x - Math.sin(me.yaw + a) * d, z: me.z - Math.cos(me.yaw + a) * d }, was = { ...q }; resolve(q, 0.35); if (!spot && Math.hypot(q.x - was.x, q.z - was.z) < 0.02 && clearWalk(q, me) && Math.hypot(q.x - mess.x, q.z - mess.z) > 0.8) spot = q; }
     if (!spot) { spot = { x: me.x + Math.sin(me.yaw) * 1.3, z: me.z + Math.cos(me.yaw) * 1.3 }; resolve(spot, 0.35); }
     hr.dine = null; hr.goal = null; hr.wait = 6; hr.group.position.set(spot.x, 0, spot.z); faceMe(hr); const [a, b] = W.doors;
+    { const dx = spot.x - me.x, dz = spot.z - me.z, l = Math.hypot(dx, dz) || 1; let q = null; for (const k of [1, -1, 1.4, -1.4]) { const c = { x: spot.x + dz / l * k, z: spot.z - dx / l * k }, was = { ...c }; resolve(c, 0.35); if (!q && Math.hypot(c.x - was.x, c.z - was.z) < 0.02 && Math.hypot(c.x - me.x, c.z - me.z) > 1.3) q = c; } q ??= { x: spot.x + dz / l, z: spot.z - dx / l }; resolve(q, 0.35); sneak = null; boat.goal = null; boat.wait = 8; boat.group.position.set(q.x, 0, q.z); faceMe(boat); }      // the Boat Owner has opinions too
     say([[HR, 'Hi. I\'m going to stand here, and we\'re going to talk about what just happened.'],
       ['', '(HR looks at the floor. So does everyone else.)', mess],
-      [HR, 'If you become sick, you are required to reach a bathroom. The bathroom comes first. Then the sickness. The order is in the handbook.'],
       [HR, 'Being sick near a coworker can make them feel uncomfortable, unsafe, or damp.'],
+      [HR, 'If you become sick, it is company approved policy that you should reach a bathroom. The bathroom comes first. Then the sickness. The order is in the handbook.'],
       [YOU, 'It was the shrimp. I haven\'t had anything to drink.'],
       [HR, 'Then this was a food event, not a beverage event. That matters. It goes on a different form.'],
       [HR, 'A food event is something that happened to you. A beverage event is something you did. Your coworkers will be much kinder about the first one.'],
       [HR, 'So I want you to feel heard. You were heard. People heard you from the bar.'],
-      [HR, 'This is a workplace where everyone is free to bring their whole self. We ask that they keep it inside.'],
+      [HR, 'This is a workplace where everyone is free to bring their whole self. However, we ask that they keep certain parts of themselves inside.'],
       [HR, 'Because it\'s early, and it was the shrimp, we\'re calling this one a learning opportunity. The next one is an incident.'],
-      [HR, 'Incidents change how people feel about you. How people feel about you decides whether you still work here. I don\'t make that rule. I just enjoy it.'],
-      [HR, 'So: get to a bathroom. If you really can\'t, be somewhere nobody can see you. I didn\'t say that second part.'],
-      [HR, 'Now please go and wash your hands. The bathrooms are right there. They were right there the whole time.', { x: (a.x + b.x) / 2, y: 1.7, z: a.z }]], () => { sim.s.memory = 'Being spoken to by HR'; });
+      [HR, 'Incidents change how people feel about you. How people feel about you decides whether you still work here. I don\'t make the rules. I just enjoy enforcing them.'],
+      [HR, 'So: get to a bathroom for future events of this nature.'], [BOAT, 'Or just be somewhere nobody can see you.'],
+      [HR, 'That is not approved by policy.', null, () => { talk.face = new Map([[hr, { ...xz(boat), h: 1.6 }]]); }],
+      [HR, 'Now please go and wash up before people start filing complaints. The bathrooms are right there. As they were the whole time.', { x: (a.x + b.x) / 2, y: 1.7, z: a.z }]], () => { sim.s.memory = 'Being spoken to by HR'; });
   }, TEST ? 30 : 900);
 }
 let reflection = null;
@@ -1410,16 +1452,16 @@ function leaveMirror() {
   hr.goal = null; hr.wait = 4; faceMe(hr);
   const late = sim.s.flunked;
   say([[HR, late ? 'Thank you for washing. Now, about the shrimp.' : 'I heard it was the shrimp, and not the bar. We appreciate that.'], [HR, 'Some shrimp seem to have gone bad, despite assurances that it wouldn\'t be a problem...'], [HR, 'A bad one looks pale and a little grey. Look at each shrimp before you eat it.'], [HR, 'If it looks wrong, throw it away.'], [YOU, 'Away where?'], [HR, 'Just... away. The catering staff will deal with it.'], ['', '(Press Q to throw away the shrimp in your hand.)'],
-    [HR, 'While I have you. The company is not legally responsible for any illness caused by, near, or in the general spirit of shrimp.'],
+    [HR, 'While I have you. I will remind you that the company is not legally responsible for any illness caused by, near, or in the general spirit of shrimp.'],
     [HR, late ? 'That includes nausea, dizziness, regret, and what happened before you washed, which I now have in writing.' : 'That includes nausea, dizziness, regret, and whatever just happened in that bathroom, which I did not hear.'],
     [HR, 'It also includes prawns. Legal was very firm about prawns.'],
     [HR, 'This was all covered in the waiver you signed when you were hired. Page forty-one, between the dental plan and the photo release.'],
     [YOU, 'I signed a shrimp waiver?'],
-    [HR, 'You initialed it. Twice. Next to the second one you drew a little smiley face.'],
-    [YOU, 'You just... know that? Off the top of your head?'],
-    [HR, 'We were all shown it.'],
+    [HR, 'A general crustacean waiver, and yes. You initialed it. Twice. Next to the second one you drew a little smiley face.'],
+    [YOU, 'You just... know that? ...Off the top of your head?'],
+    [HR, 'Remembering things is an important part of my job.'],
     [HR, 'By continuing to stand here, you acknowledge that you have been reminded, and that the reminder was pleasant.'],
-    [BOAT, late ? 'There you are. I heard. Everyone heard.' : 'There you are. You look rough.'], [BOAT, 'Get a drink! Unwind a little!', { x: -12.2, y: 1.7, z: -12 }]], () => { sim.s.memory = 'Being told to unwind'; audio.good(); });
+    [BOAT, 'You look rough.'], [BOAT, 'Get a drink! Unwind a little! Loosen up some of those social norms and eat more shrimp!', { x: -12.2, y: 1.7, z: -12 }], [HR, 'Just not too much.']], () => { sim.s.memory = 'Being told to unwind'; audio.good(); });
 }
 
 // ---------- Saves ----------
@@ -1430,17 +1472,17 @@ let wantSave = null;
 function save(tag) {
   if (!sim.canSave()) { if (tag !== 'timed') wantSave = tag; return; }
   wantSave = null; lastSave = sim.s.time;
-  const all = loadSaves().filter(x => tag === 'timed' || x.tag !== tag), item = { tag, at: Date.now(), s: structuredClone(sim.s), me: { x: me.x, z: me.z, yaw: me.yaw }, floorMess: floorMess.slice(-300), usedPots: { ...usedPots }, ages: W.platters.map(p => p.age), lefts: W.platters.map(p => p.left) };
+  const all = loadSaves().filter(x => tag === 'timed' || x.tag !== tag), item = { tag, at: Date.now(), s: structuredClone(sim.s), me: { x: me.x, z: me.z, yaw: me.yaw }, floorMess: floorMess.slice(-300), usedPots: { ...usedPots }, ages: W.platters.map(p => p.age), lefts: W.platters.map(p => p.left), bads: W.platters.map(p => p.bad || 0) };
   all.push(item); const timed = all.filter(x => x.tag === 'timed').slice(-5), marks = all.filter(x => x.tag !== 'timed').slice(-20);
   try { localStorage.setItem(KEY, JSON.stringify([...timed, ...marks].sort((a, b) => a.at - b.at))); } catch { ui.toast('Could not save.', 'bad'); }
 }
-function restore(item) { begin(structuredClone(item.s)); sim.reorder(); Object.assign(me, item.me, { pitch: 0 }); floorMess = item.floorMess.slice(); usedPots = { ...item.usedPots }; W.platters.forEach((p, i) => { p.age = item.ages[i] ?? 0; p.left = item.lefts?.[i] ?? full(p); }); lightRoom(); messDirty = true; lastSave = sim.s.time; }
+function restore(item) { begin(structuredClone(item.s)); sim.reorder(); Object.assign(me, item.me, { pitch: 0 }); floorMess = item.floorMess.slice(); usedPots = { ...item.usedPots }; W.platters.forEach((p, i) => { p.age = item.ages[i] ?? 0; p.left = item.lefts?.[i] ?? full(p); p.bad = item.bads?.[i] ?? 0; }); lightRoom(); messDirty = true; lastSave = sim.s.time; }
 
 // ---------- Game flow ----------
 function begin(saved) {
   ending.clear(); if (saved?.won) saved.won = false;      /* there is no party after the fight any more: an old save from after it goes back to the wall */
   sim = new Sim(saved); window.__game.sim = sim; talk = chat = wantSave = hunter = null; nextTalk = 15; sick = null; nextSick = 40; nextDiner = 2; for (const p of people) { if (p.dine) endDine(p); p.rest = p.fed = 0; bow(p, 0); } floorMess = []; usedPots = {}; messDirty = true; lastSave = 0; clearRoads();
-  if (!saved) { Object.assign(me, { x: 0, z: 3.4, yaw: 0, pitch: 0 }); W.platters.forEach((p, i) => { p.age = p.room ? 0 : i < 3 ? i * 60 : 20; p.left = full(p); }); }
+  if (!saved) { Object.assign(me, { x: 0, z: 3.4, yaw: 0, pitch: 0 }); W.platters.forEach((p, i) => { p.age = p.room ? 0 : i < 3 ? i * 60 : 20; p.left = full(p); p.bad = 0; }); }
   sim.s.pushing = null; if (sim.s.crate) sim.s.crate.held = false; raid = null; nextRaid = 7; W.bins.forEach((b, i) => setBin(b, ...(sim.s.bins?.[i] || [b.home.x, b.home.z])));
   boss.clear(); bartender.group.userData.flesh.emissive.set(0); handLight.intensity = 0.5; handLight.distance = 1.6; handLight.color.set(0xffe8d0); sight = 0; lightRoom(); dark = audio.hush = audio.still = false; quiet = napkinTill = -99; if (gulped) { gulped.f.g.position.copy(gulped.from); gulped.f.g.scale.setScalar(1); gulped = null; } for (const f of Object.values(folk)) f.seen = 0; outAt = backAt = -99; shake = 0;
   thiefOff([15, 30]); stall = null; cracked = true; if (saved && sim.s.peak >= 5e8 && !sim.s.heard[5e8]) sim.s.speech = 5e8;
@@ -1451,7 +1493,7 @@ function begin(saved) {
   sim.on((type, d) => {
     if (type === 'run' && seatWas) offChair(seatWas);
     if (type === 'ate') { const pl = d.src === 'platter' && context().platter; ANIM.eat(d, pl && (() => ({ x: Math.max(pl.x - 0.8, Math.min(pl.x + 0.8, me.x)), y: 1.12, z: pl.z + 0.2 * Math.sign(me.z - pl.z) })));
-      if (pl) pl.left = Math.max(0, pl.left - d.n);
+      if (pl) { pl.left = Math.max(0, pl.left - d.n); pl.bad = Math.max(0, Math.min(pl.left, (pl.bad || 0) - (d.nbad || 0))); }
       if (!d.dip && d.src === 'plate' && sim.s.step !== 4 && sim.s.plainHints < 3 && !sim.s.plainNow) { sim.s.plainHints++; sim.s.plainNow = true; ui.toast('"I could eat these faster with some cocktail sauce."', '', 4500); }
       if (!d.seated) for (let i = 0; i < d.n; i++) myTail(me.x + rnd(-0.5, 0.5), me.z + rnd(-0.5, 0.5)); if (d.type === 'proto') { ui.toast(`"${T.PROTO[sim.s.trying ?? 0]}"`, 'big', 5000); sim.questStep('quick'); } if (d.type === 'revised' && clock > revisedAt) { revisedAt = clock + 45; ui.toast(`"${deal('revised', T.REVISED)}"`, '', 5000); } }
     if (type === 'ignited') { audio.noise(0.5, 420, 0.5); audio.noise(0.25, 1400, 0.25); ui.toast(sim.s.scorched ? 'Your drink is on fire.' : 'Your drink is on fire. Chef did mention candles.', 'big', 5000); sim.s.scorched = true; sim.s.memory = 'Holding a drink that was on fire'; }
@@ -1464,7 +1506,7 @@ function begin(saved) {
     if (type === 'trespass') ui.toast('You\'re sober enough to wonder why you\'re in here. So is everyone else.', 'bad', 6000);
     if (type === 'questready') { ui.toast(d.id === 'plates' ? 'That\'s twelve plates. Tell the busboy.' : d.id === 'mop' ? 'That\'s all three. Tell the busboy.' : d.id === 'thief' ? 'That\'s three times. Tell HR.' : d.id === 'tails' ? 'That\'s three thousand.' : d.id === 'crate' ? 'Push it through to the kitchen. Give it to Chef.' : 'That\'s all three. Tell Chef how they feel.', 'big', 6000); audio.good(); }
     if (type === 'questdone') { justDone = { who: QUESTS[d.id].who, want: d.want, until: clock + 8, text: d.reward ? `${DRINKS[d.reward].name} unlocked at the bar` : d.id === 'mop' ? `+${TUNE.mopQuest.pay} mess banked` : 'Finished' }; ui.toast(d.reward ? `${DRINKS[d.reward].name} is now available at the bar.` : d.id === 'mop' ? `+${TUNE.mopQuest.pay} mess banked.` : 'Done.', 'big', 6000); audio.fanfare(); }
-    if (type === 'tossed') throwShrimp(d.items, d.auto);
+    if (type === 'tossed') { throwShrimp(d.items, d.auto); const pl = d.fromPlatter && context().platter; if (pl) { pl.left = Math.max(0, pl.left - d.n); pl.bad = Math.max(0, Math.min(pl.left, (pl.bad || 0) - d.items.filter(x => x.bad).length)); } }      /* thrown away straight off the platter: it is gone from there */
     if (type === 'droppedplate' || type === 'letgo' && !sim.s.seat) { const a = me.yaw + rnd(-0.9, 0.9), to = { x: me.x - Math.sin(a) * rnd(0.7, 1.2), y: 0.02, z: me.z - Math.cos(a) * rnd(0.7, 1.2) }; resolve(to, 0.2); launch('plate', handPlate.g.visible ? plateSpot() : worldOf(leftArm), to, { dur: 0.45, up: 0.12, land: p => { audio.noise(0.14, 4200, 0.4); audio.noise(0.2, 1800, 0.25); dropPlate(p.x, 0.01, p.z, d.n); floorMess.at(-1).old = d.old; floorMess.at(-1).t = d.t; } }); if (type === 'droppedplate') hint(`You're too drunk to carry more than ${sim.stackMax} plates.`, false, 'Relevant Experience takes a steady hand.'); }
     if (type === 'leftplate' || type === 'letgo' && sim.s.seat) { const st = sim.s.seat, c = st && W.tables[st.t].chairs[st.c]; if (c) dropPlate(c.x + rnd(-0.12, 0.12), 0.79, c.z - c.out * rnd(0.5, 0.6), d.n); else dropPlate(me.x + rnd(-0.4, 0.4), 0.01, me.z + rnd(-0.4, 0.4), d.n); floorMess.at(-1).old = d.old; floorMess.at(-1).t = d.t; }
     if (type === 'bagout' && !d.left) ui.toast('That was your last garbage bag. There are more at the bar.', 'big', 6000);
@@ -1495,6 +1537,16 @@ function begin(saved) {
 // the mouse right after leaving a menu is the browser catching up with that press, not you asking to pause.
 let refused = 0, menuAt = 0, leftMenu = -1e9, everHeld = false, onEscUp = false, again = 0; const AIMING = ['play', 'chat', 'dialog', 'mirror']; const looking = () => TEST || refused > 2 || !!document.pointerLockElement;
 document.addEventListener('pointerlockerror', () => { if (everHeld) retake(); else refused++; });      // a browser that has done it before will do it again in a moment
+// Escape in a scene: to its end, or to the choice it leads to. True if there was something to skip.
+// With the mouse captured, the browser keeps Escape for itself and only lets go of the mouse; that counts as the press too (see pointerlockchange).
+let skippedAt = -1e9;
+function escSkip() {
+  if (mode === 'dialog' && talk) { skipTalk(); if (mode === 'chat' && chat?.wait > 0) { chat.wait = 0; drawChat(); deafen(250); } }
+  else if (mode === 'mirror' && visit) { visit.i = visit.lines.length - 1; deafUntil = 0; nextVisit(); }
+  else if (mode === 'chat' && chat?.wait > 0) { chat.wait = 0; drawChat(); deafen(250); }
+  else if (!(boss.on && boss.skip())) return false;
+  skippedAt = performance.now(); onEscUp = true; return true;
+}
 function retake() { clearTimeout(again); again = setTimeout(() => { if (AIMING.includes(mode) && !document.pointerLockElement && document.hasFocus()) lock(); }, 1300); }
 function lock() { if (!TEST) { const p = canvas.requestPointerLock?.(); p?.catch?.(() => {}); } }
 function unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
@@ -1526,7 +1578,7 @@ function paper(level) {
 function resume(esc) { ui.menu(null); if (mode !== 'over' && mode !== 'title') { mode = 'play'; leftMenu = performance.now(); if (esc === true) onEscUp = true; else lock(); } }
 function over(why) {
   if (mode === 'over') return; mode = 'over'; chat = talk = null; ui.dialog(null); unlock(); const s = sim.s, o = offences();
-  const body = why === 'eaten' ? `<div class="paper"><h2>Attendance</h2><p>Nobody else is here.</p><p><b>Shrimp consumed:</b> ${ui.fmt(s.shrimp)}<br><b>Shrimp remaining:</b> 1</p></div>` : why === 'car' ? `<h2>You got hit by a car.</h2><div class="paper"><h2>Automatic reply</h2><p>I am out of the office with no return date.</p></div>`
+  const body = why === 'swallowed' ? `<h2>It ate you.</h2><div class="paper"><h2>Org chart, revised</h2><p>Your position has been absorbed.</p></div>` : why === 'eaten' ? `<div class="paper"><h2>Attendance</h2><p>Nobody else is here.</p><p><b>Shrimp consumed:</b> ${ui.fmt(s.shrimp)}<br><b>Shrimp remaining:</b> 1</p></div>` : why === 'car' ? `<h2>You got hit by a car.</h2><div class="paper"><h2>Automatic reply</h2><p>I am out of the office with no return date.</p></div>`
     : `<div class="paper"><h2>Notice of Termination</h2><p><b>Reason for separation:</b> ${o[0] || 'Shrimp'}</p><p><b>Shrimp consumed:</b> ${ui.fmt(s.shrimp)}<br><b>Final cirrhosis level:</b> ${sim.cirLevel}<br><b>Also noted:</b> ${o.slice(1).join(', ') || 'Chewing'}<br><b>Eligible for rehire:</b> No</p></div>`;
   setTimeout(() => ui.menu(`${body}${boss.on ? '<button class="go" data-do="again">Fight it again</button>' : ''}${savesHtml()}<button data-do="fresh">Start over from the sidewalk</button>`, menuActs), why === 'car' && !TEST ? 900 : 0);
 }
@@ -1535,7 +1587,7 @@ function savesHtml() {
   const all = loadSaves(); if (!all.length) return '';
   return `<h2>What's the last thing you remember?</h2><div class="saves">${all.map((x, i) => `<button data-do="load" data-arg="${i}"><b>${partyTime(x.s.time)}</b> &nbsp; ${esc(x.s.memory)}. ${ui.fmt(x.s.shrimp)} shrimp. ${TIER[TUNE.tiers.filter(t => x.s.ineb >= t).length - 1]}. Social ${Math.round(x.s.social)}.</button>`).reverse().join('')}</div>`;
 }
-const CONTROLS = `<table><tr><td><b>Click</b> whatever you're looking at to use it</td><td><b>Click</b> anywhere else to eat what you have</td></tr><tr><td><kbd>WASD</kbd> move, <kbd>Shift</kbd> run</td><td><b>Right click</b> sip, hold to chug</td></tr><tr><td><kbd>Q</kbd> put down or throw away what you're holding</td><td><kbd>Tab</kbd> upgrades, <kbd>Esc</kbd> pause</td></tr><tr><td><kbd>E</kbd> second choice, when there is one</td><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> sauces, once you carry your own</td></tr><tr><td><kbd>R</kbd> or a quick flick of the mouse: peel</td><td><b>Hold click</b> on a sign to read it</td></tr></table>`;
+const CONTROLS = `<table><tr><td><b>Click</b> whatever you're looking at to use it</td><td><b>Click</b> anywhere else to eat what you have</td></tr><tr><td><kbd>WASD</kbd> move, <kbd>Shift</kbd> run</td><td><b>Right click</b> sip, hold to chug</td></tr><tr><td><kbd>Q</kbd> put down or throw away what you're holding</td><td><kbd>Tab</kbd> upgrades, <kbd>Esc</kbd> pause, <kbd>Q</kbd> or <kbd>Esc</kbd> skip to the end of a scene</td></tr><tr><td><kbd>E</kbd> second choice, when there is one</td><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> sauces, once you carry your own</td></tr><tr><td><kbd>R</kbd> or a quick flick of the mouse: peel</td><td><b>Hold click</b> on a sign to read it</td></tr></table>`;
 const menuActs = {
   again: () => { const all = loadSaves(), x = all.filter(x => x.tag === 'boss').at(-1); x ? restore(x) : begin(); },
   fresh: () => begin(), load: i => restore(loadSaves()[+i]), resume,
@@ -1699,8 +1751,8 @@ function tick(dt) {
 }
 // ---------- The fight ----------
 const boss = buildBoss({ folk, hold, myself, pose, scene, W, me, camera, ui, audio, T, TUNE, resolve, steer, animate, bow, blocked, people, hr, boat, ceo, chef, busboy, bartender, caterer, server, cleaners, STAFF, keys, leftArm, rightArm, traffic, clearRoads, onScreen, get sim() { return sim; }, mode: () => mode, say, hint: (t, small) => hint(t, false, small), dim: setDark, glow: on => { bartender.group.userData.flesh.emissive.set(on ? 0x6b3c1c : 0); handLight.intensity = on ? 5 : 0.5; handLight.distance = on ? 4.5 : 1.6; handLight.color.set(on ? 0xffb060 : 0xffe8d0); },
-  flash: k => { flash = Math.max(flash, k); }, puke: () => { flash = 1; }, crack: v => { cracked = v; crack.show(false); }, ring: () => {}, calm: () => release(), lose: r => ending.start('lose', r), win: r => ending.start('win', r),
-  save() { const x = { tag: 'boss', at: Date.now(), s: structuredClone(sim.s), me: { x: me.x, z: me.z, yaw: me.yaw }, floorMess: floorMess.slice(-300), usedPots: { ...usedPots }, ages: W.platters.map(p => p.age), lefts: W.platters.map(p => p.left) }; x.s.bossSeen = true; x.s.memory = 'The kitchen wall'; Object.assign(x.s, { run: null, speech: 0, seat: null }); try { localStorage.setItem(KEY, JSON.stringify([...loadSaves().filter(y => y.tag !== 'boss'), x])); } catch { ui.toast('Could not save.', 'bad'); } } });
+  flash: k => { flash = Math.max(flash, k); }, puke: () => { flash = 1; }, crack: v => { cracked = v; crack.show(false); }, ring: () => {}, calm: () => release(), lose: r => ending.start('lose', r), devour: () => over('swallowed'), win: r => ending.start('win', r),
+  save() { const x = { tag: 'boss', at: Date.now(), s: structuredClone(sim.s), me: { x: me.x, z: me.z, yaw: me.yaw }, floorMess: floorMess.slice(-300), usedPots: { ...usedPots }, ages: W.platters.map(p => p.age), lefts: W.platters.map(p => p.left), bads: W.platters.map(p => p.bad || 0) }; x.s.bossSeen = true; x.s.memory = 'The kitchen wall'; Object.assign(x.s, { run: null, speech: 0, seat: null }); try { localStorage.setItem(KEY, JSON.stringify([...loadSaves().filter(y => y.tag !== 'boss'), x])); } catch { ui.toast('Could not save.', 'bad'); } } });
 // ---------- The endings ----------
 const ending = buildEnding({ scene, W, T, me, ui, audio, people, hr, boat, ceo, busboy, caterer, server, chef, bartender, cleaners, STAFF, folk, giga: boss.giga, pose, bow, animate, resolve, get sim() { return sim; }, usedPots: () => usedPots, litter: () => floorMess.length, mode: v => { mode = v; }, say, talking: () => mode === 'dialog' && !!talk?.lines[talk.i][1], clearFight: () => boss.clear(), halt: () => { boss.quiet(); release(); flash = 0; talk = chat = null; },
   finish: html => { mode = 'over'; unlock(); ui.dialog(null); ui.menu(`${html}<button class="go" data-do="again">Fight it again</button>${savesHtml()}<button data-do="fresh">Start over from the sidewalk</button>`, menuActs); } });
@@ -1713,8 +1765,8 @@ function stare(dt) {
   let at = null; const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
   if (mode === 'dialog' && talk) {
     const [who, , where] = talk.lines[talk.i]; at = where === 'behind' ? talk.behind : where ? where : CAST[who] ? { ...xz(CAST[who]), y: 1.55 } : null; if (at) talk.at = at;
-    const o = where === 'behind' ? talk.behind : me;
-    for (const p of new Set(talk.lines.map(l => CAST[l[0]]).filter(Boolean))) { const g = p.group; g.rotation.y += turn(g.rotation.y, Math.atan2(o.x - g.position.x, o.z - g.position.z)) * Math.min(1, dt * 9); p.yaw = g.rotation.y; p.gaze = o; }
+    const me0 = where === 'behind' ? talk.behind : me;
+    for (const p of new Set(talk.lines.map(l => CAST[l[0]]).filter(Boolean))) { const g = p.group, o = talk.face?.get(p) || me0; g.rotation.y += turn(g.rotation.y, Math.atan2(o.x - g.position.x, o.z - g.position.z)) * Math.min(1, dt * 9); p.yaw = g.rotation.y; p.gaze = o; }
   } else if (mode === 'scene') scene2.p.gaze = me, at = { ...xz(scene2.p), y: 1.5 };
   else if (mode === 'chat' && chat) at = chat.at || { ...xz(chat.p), y: chat.p.dine?.sat ? 0.95 : 1.5 };
   // Whoever is talking to you stops what they were doing, stands up straight and turns round
@@ -1759,7 +1811,8 @@ function todo() {
 }
 function guideToBin() {
   const s = sim.s;
-  if (mode === 'play' && sim.onEdge && !s.run && !s.vibed) { s.vibed = true; audio.good(); ui.toast(`VIBING. Every shrimp you eat counts ${TUNE.vibe}x, and your cirrhosis rises fastest. Stay just under your limit. Going over makes you sick.`, 'big', 8000); }
+  if (mode === 'play' && sim.onEdge && !s.run && s.vibed && room() === 'exec' && !s.vibedSuite) { s.vibedSuite = true; audio.good(); ui.toast(`VIBING, in front of the board. In here every shrimp counts ${sim.vibeX}x.`, 'big', 6000); }
+  if (mode === 'play' && sim.onEdge && !s.run && !s.vibed) { if (room() === 'exec') s.vibedSuite = true; s.vibed = true; audio.good(); ui.toast(`VIBING. Every shrimp you eat counts ${sim.vibeX}x, and your cirrhosis rises fastest. Stay just under your limit. Going over makes you sick.`, 'big', 8000); }
   if (mode === 'play' && s.step === 6) { const b = W.barItems.welcome, at = onScreen(b.x, 2.3, b.z); ui.guide({ ...at, text: `${at.side < 0 ? '◀ ' : at.side ? '' : '▼ '}BAR ${Math.round(Math.hypot(b.x - me.x, b.z - me.z))} m${at.side > 0 ? ' ▶' : ''}` }); return; }
   if (mode === 'play' && wantsBeer()) {
     const b = W.barItems.beer, d = Math.hypot(b.x - me.x, b.z - me.z), at = onScreen(b.x, d < 6 ? 1.95 : 2.3, b.z);
@@ -1838,7 +1891,7 @@ function present(dt) {
     if (!reachL.path) { view.plate = s.havePlate; view.glass = !!s.drink; } else if (!s.drink) view.glass = false; if (!s.havePlate) view.plate = false;
     if (!reachR.path) { view.tongs = s.tongs; view.n = s.plate.length; view.cup = s.cup; } else if (!s.cup) view.cup = null; if (view.n > s.plate.length) view.n = s.plate.length;
     const dip = sim.has('m_sauce') ? sim.dip : view.cup?.dips ? view.cup.kind : null;
-    for (const [p, on] of [[handPlate, view.plate && !seat && s.step !== 4], [tablePlate, !!seat && s.havePlate]]) { p.g.visible = on; if (!on) continue; { const n = Math.max(s.stack.length ? 4 : 0, Math.ceil(sim.onPlate / TUNE.plateCarry * p.trash.length)); p.trash.forEach((t, i) => t.visible = i < n); } p.shrimp.forEach((m, i) => { m.visible = i < view.n; if (m.visible) { const h = s.plate[i]; m.geometry = modelOf(h); m.scale.setScalar(h?.type === 'skewer' ? 0.7 : 0.95); burn(m, h?.type === 'flambe' && h.lit > 0 ? h.lit / TUNE.flames : 0); } }); p.dip.visible = !!dip; if (dip) p.dip.material.color.set(SAUCE_COLOR[dip]); p.fork.visible = forked && !drawn; }
+    for (const [p, on] of [[handPlate, view.plate && !seat && s.step !== 4], [tablePlate, !!seat && s.havePlate]]) { p.g.visible = on; if (!on) continue; { const n = Math.max(s.stack.length ? 4 : 0, Math.ceil(sim.onPlate / TUNE.plateCarry * p.trash.length)); p.trash.forEach((t, i) => t.visible = i < n); } p.shrimp.forEach((m, i) => { m.visible = i < view.n; if (m.visible) { const h = s.plate[i]; m.geometry = modelOf(h); m.material.color.set(h?.bad ? badColor() : 0xffffff); m.material.emissive.set(h?.bad ? badGlow() : 0x000000); m.scale.setScalar(h?.type === 'skewer' ? 0.7 : 0.95); burn(m, h?.type === 'flambe' && h.lit > 0 ? h.lit / TUNE.flames : 0); } }); p.dip.visible = !!dip; if (dip) p.dip.material.color.set(SAUCE_COLOR[dip]); p.fork.visible = forked && !drawn; }
     pocketCup.visible = !view.plate && !seat && (sim.has('m_sauce') ? !!dip : !!view.cup); pocketCup.userData.fill.visible = !!dip; if (dip) pocketCup.userData.fill.material.color.set(SAUCE_COLOR[dip]); pocketCup.position.x = s.drink ? 0.062 : 0.04;
     tongs.visible = view.tongs !== null && !reachR.path?.ladle; ladle.visible = !!reachR.path?.ladle; ladle.userData.fill.visible = !!reachR.path?.full;
     fork.visible = drawn; W.platters.forEach((p, i) => p.tongs.visible = view.tongs !== i); W.cocktail.visible = s.step === 6; beam.visible = s.step === 6 || wantsBeer(); { const b = s.step === 6 ? W.barItems.welcome : W.barItems.beer; beam.position.set(b.x, 2.6, b.z); } beam.material.opacity = 0.28 + Math.sin(clock * 4) * 0.12; for (const p of W.prices) p.visible = s.deal && !sim.has('staff_name');
@@ -1850,8 +1903,8 @@ function present(dt) {
     const rp = reachR.path, acting = rp && rp.show !== null;       // mid-bite, the shrimp on screen is the one being eaten, not the next one
     inHand.forEach((m, i) => {
       const h = acting ? (i < rp.show ? { bad: rp.bad, type: rp.type, shell: rp.shell, lit: rp.lit } : null) : s.hand[i]; m.visible = !!h && (acting || ((s.step === 4 || s.seat || sim.free('seat') || sim.tier >= 2) && view.tongs === null)); if (!m.visible) return;
-      m.position.y = fork.visible ? 0.05 : 0.07; const told = s.step === 4 || sim.has('sniff1'), sauce = acting && rp.sauce;
-      m.material.color.set(sauce ? DIPPED[sauce] : h.bad ? (told ? 0x7f9a6c : 0xd9dcc4) : 0xffffff); m.geometry = modelOf(h); m.material.emissive.set(h.bad && sim.has('sniff2') ? 0x2bff3a : h.lit > 0 ? 0x7a2400 : 0x000000); burn(m, h.type === 'flambe' && h.lit > 0 ? h.lit / TUNE.flames : 0); m.scale.setScalar(1.5 * ( h.type === 'live' || h.type === 'proto' ? 1.5 : h.type === 'skewer' ? 0.75 : 1)); m.position.x = i * 0.06 - 0.01; if (s.pull !== null && !acting) m.visible = false; m.rotation.z = 0.6 + (h.type === 'live' ? Math.sin(clock * 40) * 0.3 : 0);
+      m.position.y = fork.visible ? 0.05 : 0.07; const sauce = acting && rp.sauce;
+      m.material.color.set(sauce ? DIPPED[sauce] : h.bad ? badColor() : 0xffffff); m.geometry = modelOf(h); m.material.emissive.set(h.bad ? badGlow() : h.lit > 0 ? 0x7a2400 : 0x000000); burn(m, h.type === 'flambe' && h.lit > 0 ? h.lit / TUNE.flames : 0); m.scale.setScalar(1.5 * ( h.type === 'live' || h.type === 'proto' ? 1.5 : h.type === 'skewer' ? 0.75 : 1)); m.position.x = i * 0.06 - 0.01; if (s.pull !== null && !acting) m.visible = false; m.rotation.z = 0.6 + (h.type === 'live' ? Math.sin(clock * 40) * 0.3 : 0);
     });
     moveArm(reachR, V.set(drawn ? 0.18 : 0.26, drawn ? -0.1 : -0.24, drawn ? -0.37 : -0.5), dt); pullSkewer(dt); if (s.mop !== null) holdMop();
     { const under = view.plate ? Math.max(0, sim.plates - 1) : 0; pile.forEach((m, i) => { m.visible = i < under; m.position.y = -0.016 * (i + 1); }); handPlate.g.position.y = 0.026 + 0.016 * under; }
@@ -1859,7 +1912,7 @@ function present(dt) {
     leftArm.visible = !seat || !!s.drink; const tip = view.tip || 0; moveArm(reachL, V.set(-0.26 + tip * 0.17, -0.24 + (seat ? 0.12 : 0) + (s.sipWait > 0.9 ? 0.07 : 0) + tip * 0.14 + Math.sin(me.bob) * 0.006, -0.5 + tip * 0.08), dt);
     for (const d of W.doors) { const b = sim.tier >= 2 && !(reading && clearing() > 0.45), other = W.doors.find(o => o.id === (d.id === 'm' ? 'f' : 'm')); d.clear.visible = !b; d.blurry.visible = b; d.blurry.position.x = swapped() ? other.x : d.x; }
     W.staffOnly[0].visible = sim.tier < 2; W.staffOnly[1].visible = sim.tier >= 2; for (const k in W.extra) { W.extra[k][0].visible = !!s.cellar[k]; W.extra[k][1].visible = !!s.cellar[k] && !sim.has('staff_name'); } W.protos.forEach((q, i) => { q.mesh.visible = !s.qdone.quick && !(s.tried || {})[i]; q.mesh.rotation.z = i === 2 && Math.sin(clock * 1.3) > 0.93 ? Math.sin(clock * 60) * 0.25 : 0; });
-    for (const p of W.platters) { p.pile.visible = p.left > 0; p.pile.count = Math.max(1, Math.ceil(p.full * p.left / full(p))); const k = Math.max(0, Math.min(1, p.type === 'fried' ? (p.age - TUNE.coldAt) / 30 : (p.age - TUNE.spoilFrom) / TUNE.spoilOver)); p.pile.material.color.set(0xffffff); if (p.flames) { p.flames.visible = p.left > 0; p.flames.burning(p.left / full(p)); if (room() === p.room && !dark) W.roomLights[1].intensity = 34 * (1 + (p.left > 0 ? (ui.steady || CALM.matches ? 0.04 : 0.16) * (Math.sin(clock * 9.1) * 0.5 + Math.sin(clock * 14.7 + 1) * 0.3 + Math.sin(clock * 23.3) * 0.2) : 0)); } /* the room flickers with it */ p.pile.material.color.r *= 1 - 0.34 * k; p.pile.material.color.g *= 1 - 0.14 * k; p.pile.material.color.b *= 1 - 0.42 * k; if (p.type === 'flambe') p.pile.material.emissive.setRGB(0.13 + 0.06 * Math.sin(clock * 11), 0.03, 0); if (p.type === 'live') p.pile.position.y = Math.sin(clock * 23) * 0.012; }
+    for (const p of W.platters) { p.pile.visible = p.left > 0; drawPile(p); const k = Math.max(0, Math.min(1, p.type === 'fried' ? (p.age - TUNE.coldAt) / 30 : (p.age - TUNE.spoilFrom) / TUNE.spoilOver)); p.pile.material.color.set(0xffffff); if (p.flames) { p.flames.visible = p.left > 0; p.flames.burning(p.left / full(p)); if (room() === p.room && !dark) W.roomLights[1].intensity = 34 * (1 + (p.left > 0 ? (ui.steady || CALM.matches ? 0.04 : 0.16) * (Math.sin(clock * 9.1) * 0.5 + Math.sin(clock * 14.7 + 1) * 0.3 + Math.sin(clock * 23.3) * 0.2) : 0)); } /* the room flickers with it */ if (p.type === 'flambe') p.pile.material.emissive.setRGB(0.13 + 0.06 * Math.sin(clock * 11), 0.03, 0); if (p.type === 'live') p.pile.position.y = Math.sin(clock * 23) * 0.012; }
     document.getElementById('toasts').hidden = mode === 'dialog' || chat?.still || clock < quiet; ui.objective(mode === 'dialog' || chat?.still || clock < quiet ? '' : s.step === 1 || (s.step === 3 && s.seat && !s.plate.length && !s.hand.length) ? ritual()[0] : s.step === 5 && !s.run ? 'Go and wash your hands. HR will know.' : s.step < 8 ? GOALS[s.step] : clockGoal()); ui.prompt(mode !== 'play' ? '' : !looking() ? 'Click to look around' : reading ? '' : target ? target.label : s.seat && !s.plate.length && !s.hand.length ? 'Get up' : ''); ui.fresh(mode === 'play' && target?.platter?.type !== 'aged' && target?.platter?.left > 0 ? { f: sim.freshness(target.platter), cold: target.platter.type === 'fried' } : null); ui.hud(sim, { watch, tossing: tossing(), upgrade: mode === 'play' && s.step >= 8 && !s.run && sim.buyable.length }, clock); if (boss.on) boss.hud();
     audio.outside = outside() || room() === 'roof'; audio.level = s.ineb; audio.edge = sim.onEdge; audio.quiet = mode === 'dialog';
   }
@@ -1883,7 +1936,7 @@ function clockGoal() {
   const s = sim.s; if (s.run) return 'Bathroom!'; if (wantsBeer()) return MORE; if (s.quest) { const q = s.quest; return q.id === 'thief' ? q.n < q.want ? `Catch the thief: ${q.n} / ${q.want}. They go after people with shrimp.` : 'Tell HR you caught them.' : q.id === 'tails' ? `Pick up tails for Chef: ${q.n.toLocaleString('en-US')} / ${q.want.toLocaleString('en-US')}.${sim.saving ? ` You're holding ${sim.saving}.` : ''}` : q.id === 'crate' ? crateNear() ? 'Give Chef the crate.' : s.crate?.held ? 'Push the crate to Chef, in the kitchen.' : s.crate?.room === 'dock' && s.room !== 'dock' ? 'Fetch the crate from the loading dock, through the kitchen.' : 'Click the crate to push it.' : q.id === 'plates' ? (q.n < q.want ? `Bus the tables for the busboy: ${q.n} / ${q.want} plates.` : 'Tell the busboy you\'re done.') : q.id === 'mop' ? (q.n >= q.want ? 'Tell the busboy you\'re done.' : s.mop === null ? 'Take a mop from a yellow bucket.' : `Hold click on a puddle to mop it: ${q.n} / ${q.want}.`) : q.n < q.want ? `Try Chef's prototypes: ${q.n} / ${q.want}.` : 'Tell Chef how they feel.'; } if (sim.tier === 0 && !s.drink) return ritual()[0] + ' Or have a drink, and stop caring.'; if (!s.deal) return s.beers < TUNE.freeBeers ? 'Eat, drink and stay out of trouble. The first few beers are free.' : 'Get another drink.';
   if (intro?.state === 'come') return intro.speech ? 'The CEO is about to speak in the main hall.' : `${intro.p === busboy ? 'The busboy' : nameOf(intro.p)} is looking for you.`;
   const fresh = unseen(); if (fresh) return sim.roomOpen(fresh) ? `New: ${ROOMS[fresh].name}. Use ${WHERE[fresh]}.` : `New: ${ROOMS[fresh].name}. You'd have to be ${TIER[ROOMS[fresh].tier]} to try ${WHERE[fresh]}.`; if (crateDue()) return 'Chef has had something delivered. Go and ask, in the kitchen.'; if (tailsDue()) return 'Chef is nearly finished with something. Go and ask, in the kitchen.'; if (thiefDue()) return 'HR has a question for you, in the main hall.'; if (nextRoom()) return nextRoom();
-  if (sim.tier < 3 && s.topTier < 3) return 'Eat, clean, drink. Get Unhinged without going over.'; return sim.onEdge ? '' : `Start Vibing: get just under your limit. Shrimp count ${TUNE.vibe}x.`;
+  if (sim.tier < 3 && s.topTier < 3) return 'Eat, clean, drink. Get Unhinged without going over.'; return sim.onEdge ? '' : `Start Vibing: get just under your limit. Shrimp count ${sim.vibeX}x.`;
 }
 
 // ---------- Input ----------
@@ -1891,16 +1944,16 @@ addEventListener('keydown', e => {
   if (e.code === 'Tab') e.preventDefault(); if (e.repeat) return; keys[e.code] = true;
   const use = e.code === 'KeyE' || e.code === 'Space';
   if (!looking() && AIMING.includes(mode) && !['Escape', 'Tab', 'KeyP'].includes(e.code)) lock();      // any other key takes the mouse back too
-  if (mode === 'dialog') { if (e.code === 'KeyQ' && talk?.skip && !waiting()) skipTalk(); else if (use && listening()) nextLine(); return; }
-  if (mode === 'mirror') { if (use) leaveMirror(); return; }
-  if (mode === 'chat') { if (/^Digit[123]$/.test(e.code)) { if (!listening()) return; const i = +e.code[5] - 1; if (fumbling() > 0) { chat.sel = i; chat.slide = chat.pull = 0; drawChat(); } else answer(i); } else if (e.code === 'ArrowUp' || e.code === 'KeyW') choose(-1); else if (e.code === 'ArrowDown' || e.code === 'KeyS') choose(1); else if (use) { if (listening()) confirm(); } else if (e.code === 'Escape') pause(); return; }
+  if (mode === 'dialog') { if (e.code === 'Escape' || e.code === 'KeyQ') escSkip();      /* Q or Escape: to the end, or to the choice the scene leads to */ else if (use && listening()) nextLine(); return; }
+  if (mode === 'mirror') { if (e.code === 'Escape' || e.code === 'KeyQ') escSkip(); else if (use) leaveMirror(); return; }
+  if (mode === 'chat') { if (/^Digit[123]$/.test(e.code)) { if (!listening()) return; const i = +e.code[5] - 1; if (fumbling() > 0) { chat.sel = i; chat.slide = chat.pull = 0; drawChat(); } else answer(i); } else if (e.code === 'ArrowUp' || e.code === 'KeyW') choose(-1); else if (e.code === 'ArrowDown' || e.code === 'KeyS') choose(1); else if (use) { if (listening()) confirm(); } else if (e.code === 'Escape') { if (!escSkip()) pause(); } else if (e.code === 'KeyQ') escSkip(); return; }      // Escape: straight to the choice; once you're there, the pause menu
   if (mode === 'menu' && /^Digit[123]$/.test(e.code) && document.querySelector('#menu .tabs')) return menuActs.tab(Object.keys(TABS)[+e.code[5] - 1]);
   if (mode === 'menu') { if (e.code === 'Tab' || (e.code === 'Escape' && performance.now() - menuAt > 250)) resume(e.code === 'Escape'); return; }
   if (mode !== 'play') return;
-  if (boss.on) { if (use) boss.press(); else if (e.code === 'Escape' || e.code === 'KeyP') pause(); else boss.key(e.code); return; }
+  if (boss.on) { if (use) boss.press(); else if ((e.code === 'Escape' || e.code === 'KeyQ') && escSkip()); else if (e.code === 'Escape' || e.code === 'KeyP') pause(); else boss.key(e.code); return; }
   if (e.code === 'KeyF') mouse.sipFresh = true;
   if (e.code === 'KeyE') { if (target?.alt) { holdT = target.hold; serving = false; target.alt(); } else press(); }
-  else if (e.code === 'KeyQ') sim.s.pushing !== null ? putBin() : sim.s.crate?.held ? putCrate() : sim.s.mop !== null ? dropMop() : sim.s.hand.length ? sim.toss() : sim.dropPlate(); else if (e.code === 'KeyR') sim.peel();
+  else if (e.code === 'KeyQ' && performance.now() - skippedAt > 500) sim.s.pushing !== null ?      /* a second Q right after skipping a scene doesn't throw your shrimp away */ putBin() : sim.s.crate?.held ? putCrate() : sim.s.mop !== null ? dropMop() : sim.s.hand.length ? sim.toss() : sim.dropPlate(); else if (e.code === 'KeyR') sim.peel();
   else if (/^Digit[123]$/.test(e.code) && sim.has('m_sauce')) { const k = ['cocktail', 'lemon', 'horseradish'][+e.code[5] - 1]; sim.s.active = sim.s.active === k ? null : k; audio.pick(); }
   else if (e.code === 'Tab' && sim.s.step >= 8) tech(); else if (e.code === 'Escape' || e.code === 'KeyP') pause();
 });
@@ -1918,7 +1971,8 @@ addEventListener('mousemove', e => { if (!document.pointerLockElement) return; c
   if (mode !== 'play' || reading) return; me.yaw -= e.movementX * k; me.pitch = Math.max(-1.4, Math.min(1.4, me.pitch - e.movementY * k)); if (sim.s.hand[0]?.shell) { me.flick = (clock - (me.flickT ?? 0) > 0.2 ? 0 : me.flick || 0) + Math.abs(e.movementX); me.flickT = clock; if (me.flick > 220) { me.flick = 0; sim.peel(); } } });
 document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement) { refused = 0; everHeld = true; clearTimeout(again); if (['menu', 'title', 'over'].includes(mode)) unlock(); return; }
-  if (TEST || mode !== 'play' && mode !== 'chat') return;
+  if (TEST) return; if (performance.now() - skippedAt < 600 || document.hasFocus() && escSkip()) { leftMenu = performance.now(); return retake(); }      // the Escape that skipped a scene: take the mouse back, don't pause
+  if (mode !== 'play' && mode !== 'chat') return;
   if (performance.now() - leftMenu < 600 && document.hasFocus()) retake(); else pause();
 });
 
