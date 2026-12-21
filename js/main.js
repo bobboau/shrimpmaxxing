@@ -17,7 +17,7 @@ import { SUITE } from './suite.js';
 import { dressThief, buildCrack } from './thief.js';
 import { buildCrew } from './crew.js';
 import { buildBoss } from './boss.js';
-import { TOUCH, touchControls } from './touch.js';
+import { TOUCH, TURN, touchControls } from './touch.js';
 
 const TEST = new URLSearchParams(location.search).has('test');
 const rnd = (a, b) => a + Math.random() * (b - a), pickOne = a => a[Math.floor(Math.random() * a.length)];
@@ -1538,7 +1538,7 @@ function begin(saved) {
 // After Escape, browsers may refuse the mouse until the next click. If they always refuse, play without it.
 // The browser also uses Escape, to let go of the mouse. So Escape only takes the mouse back once the key is up, and losing
 // the mouse right after leaving a menu is the browser catching up with that press, not you asking to pause.
-let refused = 0, menuAt = 0, leftMenu = -1e9, everHeld = false, onEscUp = false, again = 0; const AIMING = ['play', 'chat', 'dialog', 'mirror']; const looking = () => TEST || TOUCH || refused > 2 || !!document.pointerLockElement;
+let refused = 0, menuAt = 0, leftMenu = -1e9, everHeld = false, onEscUp = false, again = 0; const AIMING = ['play', 'chat', 'dialog', 'mirror']; const looking = () => TEST || TOUCH.on || refused > 2 || !!document.pointerLockElement;
 document.addEventListener('pointerlockerror', () => { if (everHeld) retake(); else refused++; });      // a browser that has done it before will do it again in a moment
 // Escape in a scene: to its end, or to the choice it leads to. True if there was something to skip.
 // With the mouse captured, the browser keeps Escape for itself and only lets go of the mouse; that counts as the press too (see pointerlockchange).
@@ -1551,7 +1551,7 @@ function escSkip() {
   skippedAt = performance.now(); onEscUp = true; return true;
 }
 function retake() { clearTimeout(again); again = setTimeout(() => { if (AIMING.includes(mode) && !document.pointerLockElement && document.hasFocus()) lock(); }, 1300); }
-function lock() { if (!TEST && !TOUCH) { const p = canvas.requestPointerLock?.(); p?.catch?.(() => {}); } }
+function lock() { if (!TEST && !TOUCH.on) { const p = canvas.requestPointerLock?.(); p?.catch?.(() => {}); } }
 function unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
 const offences = () => [usedPots.ficus && 'The ficus', usedPots.plant && 'The other plant', usedPots.punch && 'The punch bowl', floorMess.length > 60 && 'Littering'].filter(Boolean);
 // What each kind of trouble is called on the form, and what to do about it
@@ -1590,15 +1590,16 @@ function savesHtml() {
   const all = loadSaves(); if (!all.length) return '';
   return `<h2>What's the last thing you remember?</h2><div class="saves">${all.map((x, i) => `<button data-do="load" data-arg="${i}"><b>${partyTime(x.s.time)}</b> &nbsp; ${esc(x.s.memory)}. ${ui.fmt(x.s.shrimp)} shrimp. ${TIER[TUNE.tiers.filter(t => x.s.ineb >= t).length - 1]}. Social ${Math.round(x.s.social)}.</button>`).reverse().join('')}</div>`;
 }
-const CONTROLS = TOUCH ? `<table><tr><td><b>Left thumb</b> moves you. Push it all the way to run</td><td><b>Drag</b> anywhere else to look around</td></tr><tr><td><b>Tap</b> something to use it</td><td><b>Tap</b> anywhere else to eat what you have</td></tr><tr><td><b>Sip</b> sips, hold it to chug</td><td><b>Put down</b> / <b>Toss</b>: put down or throw away what you're holding</td></tr><tr><td><b>E</b> second choice, when there is one</td><td><b>Upgrades</b>, <b>❚❚</b> pause, <b>Skip</b> skip to the end of a scene</td></tr><tr><td><b>Sauce buttons</b>, once you carry your own</td><td><b>Peel</b>, or a quick swipe</td></tr><tr><td><b>Hold</b> on a sign to read it</td><td><b>Tap</b> fast to get free</td></tr></table>` : `<table><tr><td><b>Click</b> whatever you're looking at to use it</td><td><b>Click</b> anywhere else to eat what you have</td></tr><tr><td><kbd>WASD</kbd> move, <kbd>Shift</kbd> run</td><td><b>Right click</b> sip, hold to chug</td></tr><tr><td><kbd>Q</kbd> put down or throw away what you're holding</td><td><kbd>Tab</kbd> upgrades, <kbd>Esc</kbd> pause, <kbd>Q</kbd> or <kbd>Esc</kbd> skip to the end of a scene</td></tr><tr><td><kbd>E</kbd> second choice, when there is one</td><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> sauces, once you carry your own</td></tr><tr><td><kbd>R</kbd> or a quick flick of the mouse: peel</td><td><b>Hold click</b> on a sign to read it</td></tr></table>`;
+const controls = () => `<div class="c-touch"><table><tr><td><b>Left thumb</b> moves you. Push it all the way to run</td><td><b>Drag</b> anywhere else to look around</td></tr><tr><td><b>Tap</b> something to use it</td><td><b>Tap</b> anywhere else to eat what you have</td></tr><tr><td><b>Sip</b> sips, hold it to chug</td><td><b>Put down</b> / <b>Toss</b>: put down or throw away what you're holding</td></tr><tr><td><b>E</b> second choice, when there is one</td><td><b>Upgrades</b>, <b>❚❚</b> pause, <b>Skip</b> skip to the end of a scene</td></tr><tr><td><b>Sauce buttons</b>, once you carry your own</td><td><b>Peel</b>, or a quick swipe</td></tr><tr><td><b>Hold</b> on a sign to read it</td><td><b>Tap</b> fast to get free</td></tr></table></div><div class="c-mouse"><table><tr><td><b>Click</b> whatever you're looking at to use it</td><td><b>Click</b> anywhere else to eat what you have</td></tr><tr><td><kbd>WASD</kbd> move, <kbd>Shift</kbd> run</td><td><b>Right click</b> sip, hold to chug</td></tr><tr><td><kbd>Q</kbd> put down or throw away what you're holding</td><td><kbd>Tab</kbd> upgrades, <kbd>Esc</kbd> pause, <kbd>Q</kbd> or <kbd>Esc</kbd> skip to the end of a scene</td></tr><tr><td><kbd>E</kbd> second choice, when there is one</td><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> sauces, once you carry your own</td></tr><tr><td><kbd>R</kbd> or a quick flick of the mouse: peel</td><td><b>Hold click</b> on a sign to read it</td></tr></table></div>`;      /* both: html.touch shows the right one, so a first tap never rebuilds the menu under your finger */
 const menuActs = {
   again: () => { const all = loadSaves(), x = all.filter(x => x.tag === 'boss').at(-1); x ? restore(x) : begin(); },
   fresh: () => begin(), load: i => restore(loadSaves()[+i]), resume,
   steady: () => { ui.steady = !ui.steady; try { localStorage.setItem('shrimpmaxxing-steady', ui.steady ? 1 : ''); } catch {} mode === 'title' ? title() : pause(); }, mute: () => { audio.mute(!audio.muted); mode === 'title' ? title() : pause(); },
+  turn: () => { TURN.set({ drag: 'steer', steer: 'hybrid' }[TURN.mode] || 'drag'); mode === 'title' ? title() : pause(); },
   buy: id => { if (sim.lockIn(id)) SCENES[id] ? staffScene(id) : tech(document.querySelector('#menu .card').scrollTop); },
   tab: k => { techTab = k; tech(); },
 };
-const options = () => `<button data-do="steady">Steady HUD and camera: ${ui.steady ? 'on' : 'off'}</button><button data-do="mute">Sound: ${audio.muted ? 'off' : 'on'}</button>`;
+const options = () => `<div class="c-touch"><button data-do="turn">Turning: ${{ steer: 'steer (hold your finger off to the side to keep turning)', drag: 'drag (swipe to turn)' }[TURN.mode] || 'hybrid (swipe to turn; past the ring, it keeps turning)'}</button></div><button data-do="steady">Steady HUD and camera: ${ui.steady ? 'on' : 'off'}</button><button data-do="mute">Sound: ${audio.muted ? 'off' : 'on'}</button>`;
 const STORY = `<div class="story"><div class="paper"><p><b>From:</b> Human Resources<br><b>Subject:</b> Holiday Party (Unlimited Shrimp!)</p><p>There will be music, mingling, and unlimited shrimp. Yes, unlimited!</p><p>Attendance is optional and will be noted.</p></div>
 <div><p>You weren't going to go. You don't dislike your coworkers. You've just already met them.</p><p>But the email said "unlimited" three times, and nobody had put a number on it.</p></div></div>`;
 // Shrimp bursting out from behind the title card. They hang from the camera, so the middle of the screen is always the middle of it.
@@ -1616,8 +1617,8 @@ const burst = (() => {
     for (const m of mesh.children) if (m.instanceMatrix) m.instanceMatrix.needsUpdate = true;
   } };
 })();
-function title() { mode = 'title'; ui.show(false); ui.menu(`<h1>Super Maximum Shrimpmaxxing!</h1>${STORY}<button class="go" data-do="fresh">Arrive at the party</button>${options()}${CONTROLS}${savesHtml()}<p><small>Cartoon alcohol and shrimp. No real company, person or ficus is depicted.</small></p>`, menuActs); document.getElementById('menu').classList.add('title'); }
-function pause() { if (!['play', 'chat', 'menu'].includes(mode)) return; endChat(false); mode = 'menu'; menuAt = performance.now(); unlock(); ui.menu(`<h2>Paused</h2><button data-do="resume">Back to the party</button>${Object.keys(sim.s.folk || {}).length ? `<div class="napkin">${ui.napkin(sim.s.folk)}</div>` : ''}${options()}${CONTROLS}${savesHtml()}`, menuActs); }
+function title() { mode = 'title'; ui.show(false); ui.menu(`<h1>Super Maximum Shrimpmaxxing!</h1>${STORY}<button class="go" data-do="fresh">Arrive at the party</button>${options()}${controls()}${savesHtml()}<p><small>Cartoon alcohol and shrimp. No real company, person or ficus is depicted.</small></p>`, menuActs); document.getElementById('menu').classList.add('title'); }
+function pause() { if (!['play', 'chat', 'menu'].includes(mode)) return; endChat(false); mode = 'menu'; menuAt = performance.now(); unlock(); ui.menu(`<h2>Paused</h2><button data-do="resume">Back to the party</button>${Object.keys(sim.s.folk || {}).length ? `<div class="napkin">${ui.napkin(sim.s.folk)}</div>` : ''}${options()}${controls()}${savesHtml()}`, menuActs); }
 // One tab for each place upgrades come from
 let techTab = 'cirrhosis'; const urgency = () => { const r = sim.s.run; return !r ? 0 : r.t / r.max < 0.35 ? 2 : 1; };
 const TABS = { cirrhosis: ['Cirrhosis', u => !u.rep && !u.mess], clean: ['Cleaning', u => !!u.mess], staff: ['Catering staff', u => !!u.rep] };
@@ -1753,7 +1754,7 @@ function tick(dt) {
   if (mode === 'play' && wantSave && sim.canSave()) save(wantSave); else if (sim.s.step >= 8 && sim.s.time - lastSave > 180) save('timed');
 }
 // ---------- The fight ----------
-const boss = buildBoss({ aim: () => fingerDir()?.clone(), touch: TOUCH, tray, folk, hold, myself, pose, scene, W, me, camera, ui, audio, T, TUNE, resolve, steer, animate, bow, blocked, people, hr, boat, ceo, chef, busboy, bartender, caterer, server, cleaners, STAFF, keys, leftArm, rightArm, traffic, clearRoads, onScreen, get sim() { return sim; }, mode: () => mode, say, hint: (t, small) => hint(t, false, small), dim: setDark, glow: on => { bartender.group.userData.flesh.emissive.set(on ? 0x6b3c1c : 0); handLight.intensity = on ? 5 : 0.5; handLight.distance = on ? 4.5 : 1.6; handLight.color.set(on ? 0xffb060 : 0xffe8d0); },
+const boss = buildBoss({ aim: () => fingerDir()?.clone(), get touch() { return TOUCH.on; }, tray, folk, hold, myself, pose, scene, W, me, camera, ui, audio, T, TUNE, resolve, steer, animate, bow, blocked, people, hr, boat, ceo, chef, busboy, bartender, caterer, server, cleaners, STAFF, keys, leftArm, rightArm, traffic, clearRoads, onScreen, get sim() { return sim; }, mode: () => mode, say, hint: (t, small) => hint(t, false, small), dim: setDark, glow: on => { bartender.group.userData.flesh.emissive.set(on ? 0x6b3c1c : 0); handLight.intensity = on ? 5 : 0.5; handLight.distance = on ? 4.5 : 1.6; handLight.color.set(on ? 0xffb060 : 0xffe8d0); },
   flash: k => { flash = Math.max(flash, k); }, puke: () => { flash = 1; }, crack: v => { cracked = v; crack.show(false); }, ring: () => {}, calm: () => release(), lose: r => ending.start('lose', r), devour: () => over('swallowed'), win: r => ending.start('win', r),
   save() { const x = { tag: 'boss', at: Date.now(), s: structuredClone(sim.s), me: { x: me.x, z: me.z, yaw: me.yaw }, floorMess: floorMess.slice(-300), usedPots: { ...usedPots }, ages: W.platters.map(p => p.age), lefts: W.platters.map(p => p.left), bads: W.platters.map(p => p.bad || 0) }; x.s.bossSeen = true; x.s.memory = 'The kitchen wall'; Object.assign(x.s, { run: null, speech: 0, seat: null }); try { localStorage.setItem(KEY, JSON.stringify([...loadSaves().filter(y => y.tag !== 'boss'), x])); } catch { ui.toast('Could not save.', 'bad'); } } });
 // ---------- The endings ----------
@@ -1999,7 +2000,7 @@ const fingers = {
       sauces: fight && S?.phase >= 1 && S?.phase <= 4 ? SAUCE_PADS.map(([k, name, color]) => ({ name, color, on: S.kind === k })) : play && !boss.on && sim.has('m_sauce') ? SAUCE_PADS.map(([k, name, color]) => ({ name, color, on: s.active === k })) : null };
   },
 };
-function resize() { const w = innerWidth + 24, h = innerHeight + 24; renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1 : 1.5));      /* phones: fewer pixels, more frames */ renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+function resize() { const w = innerWidth + 24, h = innerHeight + 24; renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH.on ? 1 : 1.5));      /* phones: fewer pixels, more frames */ renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 try {
   renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: new URLSearchParams(location.search).has('webgl') });
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15; await renderer.init();
@@ -2007,7 +2008,8 @@ try {
   vision = drunkVision(renderer, scene, camera, sober);
   window.__game.backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2'; console.log('Renderer:', window.__game.backend);
   try { ui.steady = !!localStorage.getItem('shrimpmaxxing-steady'); } catch {}
-  ui.init(); ui.touch = TOUCH; resize(); addEventListener('resize', resize); title(); let last = performance.now();
-  const touch = TOUCH ? touchControls(fingers) : null;
+  ui.init(); ui.touch = TOUCH.on; resize(); addEventListener('resize', resize); title(); let last = performance.now();
+  fingers.changed = () => { ui.touch = TOUCH.on; resize(); };      /* a finger, or a mouse: the resolution follows (the help swaps in CSS) */
+  const touch = touchControls(fingers);
   renderer.setAnimationLoop(now => { const dt = Math.min(0.05, (now - last) / 1000); last = now; if (!window.__game.manual) tick(dt); touch?.step(); present(dt); renderLit(); if (window.__game.grab) { window.__game.grab = false; const c = document.createElement('canvas'); c.width = 960; c.height = 540; c.getContext('2d').drawImage(canvas, 0, 0, 960, 540); window.__game.pic = c.toDataURL('image/jpeg', 0.85); } window.__game.frames = (window.__game.frames || 0) + 1; });
 } catch (err) { console.error(err); ui.menu(`<h2>The party could not start</h2><p>This game needs a browser with WebGPU or WebGL 2.</p><p><small>${esc(err.message)}</small></p>`); window.__game.error = String(err.stack || err); }

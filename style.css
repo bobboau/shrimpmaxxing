@@ -144,3 +144,7 @@ html.touch #carry{bottom:auto;top:200px}
 html.touch #sauces{right:auto;left:50%;transform:translateX(-50%);bottom:10px}
 html.touch #dialog{bottom:16px}
 @media (max-height:520px){html.touch #hud{zoom:.72}html.touch #dialog{zoom:.85}html.touch #menu{zoom:.8}html.touch #bosscard{zoom:.8}html.touch #bossalert{zoom:.8}html.touch #touch button{zoom:.85}}
+html.touch .c-mouse,html:not(.touch) .c-touch{display:none}
+html.touch #cross{display:none}
+#touch .steer{position:fixed;width:44px;height:44px;margin:-22px 0 0 -22px;border:2px solid #ffffff55;border-radius:50%;pointer-events:none}#touch .steer[hidden]{display:none}
+#touch .steer.zone{width:160px;height:160px;margin:-80px 0 0 -80px;border-color:#ffffff33}
