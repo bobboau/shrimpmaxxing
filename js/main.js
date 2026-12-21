@@ -17,6 +17,7 @@ import { SUITE } from './suite.js';
 import { dressThief, buildCrack } from './thief.js';
 import { buildCrew } from './crew.js';
 import { buildBoss } from './boss.js';
+import { TOUCH, touchControls } from './touch.js';
 
 const TEST = new URLSearchParams(location.search).has('test');
 const rnd = (a, b) => a + Math.random() * (b - a), pickOne = a => a[Math.floor(Math.random() * a.length)];
@@ -1246,8 +1247,10 @@ function lean(dt) {                                            // how far in you
 }
 const clearing = () => { const k = view.read || 0; return k * k * (3 - 2 * k); };
 let target = null, aimedMess = -1, holdT = 0, serving = false, held = null;
+let aimPt = null; const aimV = new THREE.Vector3();      // a finger on the screen: aim through it rather than straight ahead
+const fingerDir = () => { if (!aimPt) return null; camera.updateMatrixWorld(); return aimV.set(aimPt.x / innerWidth * 2 - 1, 1 - aimPt.y / innerHeight * 2, 0.5).unproject(camera).sub(camera.position).normalize(); };
 function findTarget() {
-  const c = Math.cos(me.pitch); ray.x = -Math.sin(me.yaw) * c; ray.y = Math.sin(me.pitch); ray.z = -Math.cos(me.yaw) * c;
+  const c = Math.cos(me.pitch); ray.x = -Math.sin(me.yaw) * c; ray.y = Math.sin(me.pitch); ray.z = -Math.cos(me.yaw) * c; const f = fingerDir(); if (f) { ray.x = f.x; ray.y = f.y; ray.z = f.z; }
   let best = null, score = 1e9, low = false; const food = sim.s.plate.length || sim.s.hand.length;
   for (const t of targets()) { const a = aimAt(t); if (a.along < 0 || a.flat > t.reach || a.off > t.r) continue; if (a.low && food && !t.due) continue; const k = t.r + a.off * 0.3 + (t.far && a.flat > 2.4 ? 0.8 : 0) + (a.low ? 5 : t.due ? -2 : 0); /* somebody with business for you comes before whoever or whatever is in front of them */ if (t.far && a.flat > 2.4 && blocked(me.x, me.z, t.x, t.z)) continue; if (k < score) { score = k; best = t; low = a.low; } }
   target = best; aimedMess = -1;
@@ -1535,7 +1538,7 @@ function begin(saved) {
 // After Escape, browsers may refuse the mouse until the next click. If they always refuse, play without it.
 // The browser also uses Escape, to let go of the mouse. So Escape only takes the mouse back once the key is up, and losing
 // the mouse right after leaving a menu is the browser catching up with that press, not you asking to pause.
-let refused = 0, menuAt = 0, leftMenu = -1e9, everHeld = false, onEscUp = false, again = 0; const AIMING = ['play', 'chat', 'dialog', 'mirror']; const looking = () => TEST || refused > 2 || !!document.pointerLockElement;
+let refused = 0, menuAt = 0, leftMenu = -1e9, everHeld = false, onEscUp = false, again = 0; const AIMING = ['play', 'chat', 'dialog', 'mirror']; const looking = () => TEST || TOUCH || refused > 2 || !!document.pointerLockElement;
 document.addEventListener('pointerlockerror', () => { if (everHeld) retake(); else refused++; });      // a browser that has done it before will do it again in a moment
 // Escape in a scene: to its end, or to the choice it leads to. True if there was something to skip.
 // With the mouse captured, the browser keeps Escape for itself and only lets go of the mouse; that counts as the press too (see pointerlockchange).
@@ -1548,7 +1551,7 @@ function escSkip() {
   skippedAt = performance.now(); onEscUp = true; return true;
 }
 function retake() { clearTimeout(again); again = setTimeout(() => { if (AIMING.includes(mode) && !document.pointerLockElement && document.hasFocus()) lock(); }, 1300); }
-function lock() { if (!TEST) { const p = canvas.requestPointerLock?.(); p?.catch?.(() => {}); } }
+function lock() { if (!TEST && !TOUCH) { const p = canvas.requestPointerLock?.(); p?.catch?.(() => {}); } }
 function unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
 const offences = () => [usedPots.ficus && 'The ficus', usedPots.plant && 'The other plant', usedPots.punch && 'The punch bowl', floorMess.length > 60 && 'Littering'].filter(Boolean);
 // What each kind of trouble is called on the form, and what to do about it
@@ -1587,7 +1590,7 @@ function savesHtml() {
   const all = loadSaves(); if (!all.length) return '';
   return `<h2>What's the last thing you remember?</h2><div class="saves">${all.map((x, i) => `<button data-do="load" data-arg="${i}"><b>${partyTime(x.s.time)}</b> &nbsp; ${esc(x.s.memory)}. ${ui.fmt(x.s.shrimp)} shrimp. ${TIER[TUNE.tiers.filter(t => x.s.ineb >= t).length - 1]}. Social ${Math.round(x.s.social)}.</button>`).reverse().join('')}</div>`;
 }
-const CONTROLS = `<table><tr><td><b>Click</b> whatever you're looking at to use it</td><td><b>Click</b> anywhere else to eat what you have</td></tr><tr><td><kbd>WASD</kbd> move, <kbd>Shift</kbd> run</td><td><b>Right click</b> sip, hold to chug</td></tr><tr><td><kbd>Q</kbd> put down or throw away what you're holding</td><td><kbd>Tab</kbd> upgrades, <kbd>Esc</kbd> pause, <kbd>Q</kbd> or <kbd>Esc</kbd> skip to the end of a scene</td></tr><tr><td><kbd>E</kbd> second choice, when there is one</td><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> sauces, once you carry your own</td></tr><tr><td><kbd>R</kbd> or a quick flick of the mouse: peel</td><td><b>Hold click</b> on a sign to read it</td></tr></table>`;
+const CONTROLS = TOUCH ? `<table><tr><td><b>Left thumb</b> moves you. Push it all the way to run</td><td><b>Drag</b> anywhere else to look around</td></tr><tr><td><b>Tap</b> something to use it</td><td><b>Tap</b> anywhere else to eat what you have</td></tr><tr><td><b>Sip</b> sips, hold it to chug</td><td><b>Put down</b> / <b>Toss</b>: put down or throw away what you're holding</td></tr><tr><td><b>E</b> second choice, when there is one</td><td><b>Upgrades</b>, <b>❚❚</b> pause, <b>Skip</b> skip to the end of a scene</td></tr><tr><td><b>Sauce buttons</b>, once you carry your own</td><td><b>Peel</b>, or a quick swipe</td></tr><tr><td><b>Hold</b> on a sign to read it</td><td><b>Tap</b> fast to get free</td></tr></table>` : `<table><tr><td><b>Click</b> whatever you're looking at to use it</td><td><b>Click</b> anywhere else to eat what you have</td></tr><tr><td><kbd>WASD</kbd> move, <kbd>Shift</kbd> run</td><td><b>Right click</b> sip, hold to chug</td></tr><tr><td><kbd>Q</kbd> put down or throw away what you're holding</td><td><kbd>Tab</kbd> upgrades, <kbd>Esc</kbd> pause, <kbd>Q</kbd> or <kbd>Esc</kbd> skip to the end of a scene</td></tr><tr><td><kbd>E</kbd> second choice, when there is one</td><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> sauces, once you carry your own</td></tr><tr><td><kbd>R</kbd> or a quick flick of the mouse: peel</td><td><b>Hold click</b> on a sign to read it</td></tr></table>`;
 const menuActs = {
   again: () => { const all = loadSaves(), x = all.filter(x => x.tag === 'boss').at(-1); x ? restore(x) : begin(); },
   fresh: () => begin(), load: i => restore(loadSaves()[+i]), resume,
@@ -1750,7 +1753,7 @@ function tick(dt) {
   if (mode === 'play' && wantSave && sim.canSave()) save(wantSave); else if (sim.s.step >= 8 && sim.s.time - lastSave > 180) save('timed');
 }
 // ---------- The fight ----------
-const boss = buildBoss({ folk, hold, myself, pose, scene, W, me, camera, ui, audio, T, TUNE, resolve, steer, animate, bow, blocked, people, hr, boat, ceo, chef, busboy, bartender, caterer, server, cleaners, STAFF, keys, leftArm, rightArm, traffic, clearRoads, onScreen, get sim() { return sim; }, mode: () => mode, say, hint: (t, small) => hint(t, false, small), dim: setDark, glow: on => { bartender.group.userData.flesh.emissive.set(on ? 0x6b3c1c : 0); handLight.intensity = on ? 5 : 0.5; handLight.distance = on ? 4.5 : 1.6; handLight.color.set(on ? 0xffb060 : 0xffe8d0); },
+const boss = buildBoss({ aim: () => fingerDir()?.clone(), touch: TOUCH, tray, folk, hold, myself, pose, scene, W, me, camera, ui, audio, T, TUNE, resolve, steer, animate, bow, blocked, people, hr, boat, ceo, chef, busboy, bartender, caterer, server, cleaners, STAFF, keys, leftArm, rightArm, traffic, clearRoads, onScreen, get sim() { return sim; }, mode: () => mode, say, hint: (t, small) => hint(t, false, small), dim: setDark, glow: on => { bartender.group.userData.flesh.emissive.set(on ? 0x6b3c1c : 0); handLight.intensity = on ? 5 : 0.5; handLight.distance = on ? 4.5 : 1.6; handLight.color.set(on ? 0xffb060 : 0xffe8d0); },
   flash: k => { flash = Math.max(flash, k); }, puke: () => { flash = 1; }, crack: v => { cracked = v; crack.show(false); }, ring: () => {}, calm: () => release(), lose: r => ending.start('lose', r), devour: () => over('swallowed'), win: r => ending.start('win', r),
   save() { const x = { tag: 'boss', at: Date.now(), s: structuredClone(sim.s), me: { x: me.x, z: me.z, yaw: me.yaw }, floorMess: floorMess.slice(-300), usedPots: { ...usedPots }, ages: W.platters.map(p => p.age), lefts: W.platters.map(p => p.left), bads: W.platters.map(p => p.bad || 0) }; x.s.bossSeen = true; x.s.memory = 'The kitchen wall'; Object.assign(x.s, { run: null, speech: 0, seat: null }); try { localStorage.setItem(KEY, JSON.stringify([...loadSaves().filter(y => y.tag !== 'boss'), x])); } catch { ui.toast('Could not save.', 'bad'); } } });
 // ---------- The endings ----------
@@ -1959,16 +1962,18 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Escape' && onEscUp) { onEscUp = false; if (AIMING.includes(mode)) { leftMenu = performance.now(); lock(); } } if (e.code === 'KeyE' || e.code === 'Space' && boss.on) release(); });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.sip = mouse.sipFresh = mouse.fresh = false; release(); });
-canvas.addEventListener('mousedown', e => {
+canvas.addEventListener('mousedown', e => mouseDown(e));
+function mouseDown(e) {
   if (!looking() && ['play', 'chat', 'dialog', 'mirror'].includes(mode)) { lock(); return; }   // the first click only takes the mouse back
   if (e.button === 2) { if (mode !== 'play' || boss.on) return; mouse.sip = mouse.sipFresh = true; return; } if (e.button !== 0) return;
   if (mode === 'over') ending.press(); if (ending.on && mode === 'cut') ending.press(); if (mode === 'play') press(); else if (mode === 'mirror') leaveMirror(); else if (!listening()) return; else if (mode === 'dialog') nextLine(); else if (mode === 'chat') confirm();
-});
+}
 addEventListener('wheel', e => { if (boss.on && mode === 'play') boss.wheel(Math.sign(e.deltaY)); if (mode === 'chat') choose(Math.sign(e.deltaY)); });
 addEventListener('mouseup', e => { if (e.button === 0) release(); if (e.button === 2) mouse.sip = false; });
 addEventListener('contextmenu', e => e.preventDefault());
-addEventListener('mousemove', e => { if (!document.pointerLockElement) return; const k = 0.0022; if (mode === 'mirror') { me.mx = Math.max(-0.9, Math.min(0.9, (me.mx || 0) + e.movementX * k)); return; } if (mode === 'chat') { if (chat.wait <= 0) nudge(e.movementY); return; }
-  if (mode !== 'play' || reading) return; me.yaw -= e.movementX * k; me.pitch = Math.max(-1.4, Math.min(1.4, me.pitch - e.movementY * k)); if (sim.s.hand[0]?.shell) { me.flick = (clock - (me.flickT ?? 0) > 0.2 ? 0 : me.flick || 0) + Math.abs(e.movementX); me.flickT = clock; if (me.flick > 220) { me.flick = 0; sim.peel(); } } });
+addEventListener('mousemove', e => { if (document.pointerLockElement) lookBy(e.movementX, e.movementY); });
+function lookBy(mx, my) { const k = 0.0022; if (mode === 'mirror') { me.mx = Math.max(-0.9, Math.min(0.9, (me.mx || 0) + mx * k)); return; } if (mode === 'chat') { if (chat.wait <= 0) nudge(my); return; }
+  if (mode !== 'play' || reading) return; me.yaw -= mx * k; me.pitch = Math.max(-1.4, Math.min(1.4, me.pitch - my * k)); if (sim.s.hand[0]?.shell) { me.flick = (clock - (me.flickT ?? 0) > 0.2 ? 0 : me.flick || 0) + Math.abs(mx); me.flickT = clock; if (me.flick > 220) { me.flick = 0; sim.peel(); } } }
 document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement) { refused = 0; everHeld = true; clearTimeout(again); if (['menu', 'title', 'over'].includes(mode)) unlock(); return; }
   if (TEST) return; if (performance.now() - skippedAt < 600 || document.hasFocus() && escSkip()) { leftMenu = performance.now(); return retake(); }      // the Escape that skipped a scene: take the mouse back, don't pause
@@ -1979,7 +1984,22 @@ document.addEventListener('pointerlockchange', () => {
 // ---------- Start ----------
 ui.voices([YOU, HR, BOAT, BAR, BUS, 'Chef', 'The CEO', 'Caterer', 'Server', 'Cook', 'Cleaner', ...[T.DAD, T.NETWORKER, T.FRIEND, ...T.COWORKERS, ...T.SMOKERS, ...T.VIPS, T.ATTENDANT, T.FOLK.leonard, T.FOLK.susan].map(t => t.name), 'The Driver', 'Someone At The Sink', 'The Thief', 'Somebody']);
 window.__game = { boss, ending, ceo, people, STAFF, loadSaves, skipTalk, get floorMess() { return floorMess; }, crew, findTarget, homing, walkHome, staffScene, bartender, caterer, server, cleaners, boat, THIEF, hr, talkHR, catchThief, thiefDue, wantsYou, thief, swag, crack, thiefStep, get heist() { return heist; }, set nextThief(v) { nextThief = v; }, get stall() { return stall; }, busboy, chef, bench, benchNow, todo, takeCrate, putCrate, roofStep, get raid() { return raid; }, set nextRaid(v) { nextRaid = v; }, someoneBelow, driver, full, folk, meetFolk, get quiet() { return quiet; }, get clock() { return clock; }, rattle, SIGNS, startRead, get reading() { return reading; }, burst, get intro() { return intro; }, takeBin, setBin, get vision() { return vision; }, halo, wantsYou, get airborne() { return airborne; }, handPlate, scene, camera, solidPeople, part, say, staffScene, get talk() { return talk; }, hiddenNow, nudge, drift, deafen, splat, dropMop, inView, get aside() { return aside; }, set nextAside(v) { nextAside = v; }, travel, locals, chef, loose, ask, speech, talkChef, talkBusboy, lightRoom, get room() { return room(); }, THREE, audio, diningAll() { return people.filter(p => p.dine); }, set nextDiner(v) { nextDiner = v; }, hr, cleaners, dropPlate, get stress() { return stress; }, caterer, busboy, server, bartender, tech, get job() { return job; }, view, reachL, reachR, rightArm, resume, pause, theDeal, press, release, ritual, sitDown, getUp, drop, choose, confirm, me, keys, mouse, W, people, boat, tick, begin, restore, save, loadSaves, nextLine, leaveMirror, answer, get hunter() { return hunter; }, set nextTalk(v) { nextTalk = v; }, get sick() { return sick; }, set nextSick(v) { nextSick = v; }, get mode() { return mode; }, get target() { return target; }, get chat() { return chat; }, get watch() { return watch; }, get mess() { return floorMess; }, manual: false };
-function resize() { const w = innerWidth + 24, h = innerHeight + 24; renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+// ---------- Touch ----------
+// What the touch controls (touch.js) can do, and what they need to know. Everything goes through the same paths as the keys and the mouse.
+const SAUCE_PADS = [['cocktail', 'Cocktail', '#d2452f'], ['lemon', 'Lemon', '#f2d64b'], ['horseradish', 'Horseradish', '#e9e4d2']];
+const fingers = {
+  keys, look: lookBy, aim: (x, y) => { aimPt = x == null ? null : { x, y }; },
+  key: (code, down) => dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: code })),
+  click: (button, down) => { if (down) mouseDown({ button }); else if (button === 0) release(); else mouse.sip = false; },
+  state() {
+    const s = sim?.s, play = mode === 'play', fight = boss.on && play, S = boss.S;
+    const drop = play && !boss.on && s && (s.pushing !== null || s.crate?.held || s.mop !== null || s.hand.length || s.havePlate);
+    return { aiming: AIMING.includes(mode), move: play && !reading, pause: play, tech: play && !boss.on && s?.step >= 8, sip: play && !boss.on, alt: play && !boss.on && !!target?.alt, peel: play && !boss.on && !!s?.hand[0]?.shell,
+      q: ['dialog', 'chat', 'mirror'].includes(mode) || fight && S?.cut?.skip ? 'Skip' : drop ? (s.hand.length && s.mop === null && s.pushing === null && !s.crate?.held ? 'Toss' : 'Put down') : '',
+      sauces: fight && S?.phase >= 1 && S?.phase <= 4 ? SAUCE_PADS.map(([k, name, color]) => ({ name, color, on: S.kind === k })) : play && !boss.on && sim.has('m_sauce') ? SAUCE_PADS.map(([k, name, color]) => ({ name, color, on: s.active === k })) : null };
+  },
+};
+function resize() { const w = innerWidth + 24, h = innerHeight + 24; renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1 : 1.5));      /* phones: fewer pixels, more frames */ renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 try {
   renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: new URLSearchParams(location.search).has('webgl') });
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15; await renderer.init();
@@ -1987,6 +2007,7 @@ try {
   vision = drunkVision(renderer, scene, camera, sober);
   window.__game.backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2'; console.log('Renderer:', window.__game.backend);
   try { ui.steady = !!localStorage.getItem('shrimpmaxxing-steady'); } catch {}
-  ui.init(); resize(); addEventListener('resize', resize); title(); let last = performance.now();
-  renderer.setAnimationLoop(now => { const dt = Math.min(0.05, (now - last) / 1000); last = now; if (!window.__game.manual) tick(dt); present(dt); renderLit(); if (window.__game.grab) { window.__game.grab = false; const c = document.createElement('canvas'); c.width = 960; c.height = 540; c.getContext('2d').drawImage(canvas, 0, 0, 960, 540); window.__game.pic = c.toDataURL('image/jpeg', 0.85); } window.__game.frames = (window.__game.frames || 0) + 1; });
+  ui.init(); ui.touch = TOUCH; resize(); addEventListener('resize', resize); title(); let last = performance.now();
+  const touch = TOUCH ? touchControls(fingers) : null;
+  renderer.setAnimationLoop(now => { const dt = Math.min(0.05, (now - last) / 1000); last = now; if (!window.__game.manual) tick(dt); touch?.step(); present(dt); renderLit(); if (window.__game.grab) { window.__game.grab = false; const c = document.createElement('canvas'); c.width = 960; c.height = 540; c.getContext('2d').drawImage(canvas, 0, 0, 960, 540); window.__game.pic = c.toDataURL('image/jpeg', 0.85); } window.__game.frames = (window.__game.frames || 0) + 1; });
 } catch (err) { console.error(err); ui.menu(`<h2>The party could not start</h2><p>This game needs a browser with WebGPU or WebGL 2.</p><p><small>${esc(err.message)}</small></p>`); window.__game.error = String(err.stack || err); }

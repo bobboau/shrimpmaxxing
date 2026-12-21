@@ -70,7 +70,7 @@ export function buildBoss(H) {
     const g = new THREE.Group(), b = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.16, 0.18, 20), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 })), f = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.02, 20), new THREE.MeshStandardMaterial({ color: COLORS[k], roughness: 0.3 })); b.position.y = 0.09; f.position.y = 0.18; g.add(b, f); g.position.set(p.x - 1 + i, 0, p.z + 1.5); g.visible = false; scene.add(g);
     return { k, p, g, get at() { return p.broken ? { x: g.position.x, y: 0.18, z: g.position.z } : p.p.at[k]; } };
   }));
-  const bowlAhead = () => { if (S.phase > 3 || S.ride || S.cut || S.card || S.sick || canClimb()) return null; const d = aimDir(); let best = null, off = 0.34; for (const b of bowls) { const a = b.at, v = V3(a.x - camera.position.x, a.y - camera.position.y, a.z - camera.position.z), l = v.dot(d), o = v.addScaledVector(d, -l).length(); if (l > 0 && Math.hypot(a.x - me.x, a.z - me.z) < 2.9 && o < off) { off = o; best = b; } } return best; };
+  const bowlAhead = () => { if (!S.gun || S.phase > 3 || S.ride || S.cut || S.card || S.sick || canClimb()) return null; const d = aimDir(); let best = null, off = 0.34; for (const b of bowls) { const a = b.at, v = V3(a.x - camera.position.x, a.y - camera.position.y, a.z - camera.position.z), l = v.dot(d), o = v.addScaledVector(d, -l).length(); if (l > 0 && Math.hypot(a.x - me.x, a.z - me.z) < 2.9 && o < off) { off = o; best = b; } } return best; };
   function takeSauce(b) { S.kind = b.k; S.tank[b.k] = 100; S.empty = 0; S.held = false; S.dip = 0.35; audio.pick(); audio.noise(0.2, 700, 0.25); if (!S.toldBowl) { S.toldBowl = true; note(L.TOOK(T.SAUCES[b.k]), 'big', 3500); } }
 
   // ---------- Pointers: what to stand behind, and where it is about to go ----------
@@ -194,7 +194,7 @@ export function buildBoss(H) {
   }
   function fight() {      // also where skipping the beginning lands
     boom(); thrown(); S.state = 'stalk'; S.st = 0; S.ceo = 'claw'; S.meal = S.lifted = null; S.chew = false; S.x = 7.4; S.z = HOLE.z; S.yaw = -Math.PI / 2; if (!S.hat) { hat.visible = true; hat.position.set(9.6, 0.15, -17.2); hat.rotation.set(1.5, 0, 0.6); S.hat = { v: 0, still: true }; } for (let x = HOLE.x; x > 7; x -= 1.5) ceil.smash(x, HOLE.z, 3.4); scatter(); for (const p of [...S.runners, H.chef, ...H.cleaners]) away(p);
-    shut(); audio.hush = false; audio.boss = 1; for (const p of S.crowd) p.mind = 0; if (S.pals && !S.told) note(L.PALS(S.friends.map(id => ui.names[id])), 'big', 8000); S.phase = 1; $('hud').classList.add('boss'); S.ready = true; S.gift = { t: 0 }; H.sim.s.shown.ineb = true; card(1);
+    shut(); audio.hush = false; audio.boss = 1; for (const p of S.crowd) p.mind = 0; if (S.pals && !S.told) note(L.PALS(S.friends.map(id => ui.names[id])), 'big', 8000); S.phase = 1; $('hud').classList.add('boss'); S.ready = true;      /* empty-handed: the sauce gun comes when it's needed, in phase 2 */ H.sim.s.shown.ineb = true; card(1);
     if (Math.hypot(me.x - S.x, me.z - S.z) < 6) { me.x = -0.5; me.z = -17.6; } me.yaw = Math.atan2(-(S.x - me.x), -(S.z - me.z)); me.pitch = 0.12; resolve(me, 0.32);
   }
   const away = p => { p.flee = false; p.group.visible = false; pos(p).set(0, -60, 60); };
@@ -283,7 +283,7 @@ export function buildBoss(H) {
     // No legs, no going anywhere. It can turn round on what is left of itself, and swing at whoever comes close.
     if (S.legless) { if (['hunt', 'windup', 'charge', 'shield'].includes(S.state)) { S.victim = null; go('stalk'); } if (S.state === 'stalk') { S.idle = 0; face(me, 1.1, dt); if (d < 4 && S.cool <= 0 && S.st > 1.6 && giga.arms[1].s.visible) go('rear', { right: 'rear' }); return; } }
     // Nobody is keeping it busy
-    if (['stalk', 'shield'].includes(S.state) && S.idle > B.idle / S.slow ** 0.5 && giga.has(1)) {      /* nothing to grab with once both claws are gone */ const all = alive(); S.victim = all.sort((a, b) => (dist(pos(a), S) - (a.down > 0 ? 6 : 0)) - (dist(pos(b), S) - (b.down > 0 ? 6 : 0)))[0] || (S.ceo === 'claw' || S.ceo === 'free' && H.ceo.group.visible ? H.ceo : null); if (S.victim) { if (!S.snacked) { S.snacked = true; giant(L.SNACK); } S.hits = 0; if (S.victim === H.ceo && S.ceo === 'claw') go('feed', { left: 'feed' }); else go('hunt', { right: 'grab' }); } else S.idle = 0; return; }
+    if (['stalk', 'shield'].includes(S.state) && S.idle > B.idle / S.slow ** 0.5 && giga.has(1)) {      /* nothing to grab with once both claws are gone */ const all = alive(); S.victim = all.sort((a, b) => (dist(pos(a), S) - (a.down > 0 ? 6 : 0)) - (dist(pos(b), S) - (b.down > 0 ? 6 : 0)))[0] || (S.ceo === 'claw' || S.ceo === 'free' && H.ceo.group.visible ? H.ceo : null); if (S.victim) { if (!S.snacked) { S.snacked = true; giant(L.SNACK); } if (!S.gun && !S.giving) S.wantGun = name(S.victim);      /* you'll need the gun for this */ S.hits = 0; if (S.victim === H.ceo && S.ceo === 'claw') go('feed', { left: 'feed' }); else go('hunt', { right: 'grab' }); } else S.idle = 0; return; }
     if (S.state === 'hunt') { const q = S.victim; if (S.st > 10) { S.victim = null; S.idle = B.idle * 0.6; return go('stalk'); } walk(pos(q), B.chase, dt); if (dist(pos(q), S) < 3.9) { q.held = true; up(q); go('feed', { right: 'feed' }); audio.bad(); S.hits = 0; if (S.ceo === 'free' && q === H.ceo) q.held = true; } return; }
     if (S.state === 'feed') { if (S.st > B.feed) eatOne(); return; }
     if (S.state === 'windup') { const ready = S.st > B.windup - 0.4; if (!ready) face(me, 3.4, dt); if (S.st > B.windup) { go('charge', { right: 'aim' }); S.run = 0; audio.rumble(); } return; }
@@ -306,7 +306,7 @@ export function buildBoss(H) {
   }
 
   // ---------- Sauce ----------
-  const aimDir = () => camera.getWorldDirection(new THREE.Vector3());
+  const aimDir = () => H.aim?.() || camera.getWorldDirection(new THREE.Vector3());      /* a finger on the screen aims through itself */
   function fire(dt) {
     for (const k of KINDS) { S.tank[k] = Math.min(100, S.tank[k] + dt * (k === S.kind && S.held ? 0 : 16)); S.used[k] = Math.max(0, S.used[k] - dt * 0.035); } if (S.empty > 0) S.empty -= dt;
     if (S.held && hasGun() && S.cut == null && (S.shotIn = (S.shotIn || 0) - dt) <= 0) {
@@ -339,12 +339,20 @@ export function buildBoss(H) {
     part(new THREE.CylinderGeometry(0.03, 0.03, 0.17, 16).rotateX(Math.PI / 2), 0, 0.05, -0.08); part(new THREE.ConeGeometry(0.013, 0.06, 10).rotateX(-Math.PI / 2), 0, 0.05, -0.195);
     part(new THREE.BoxGeometry(0.026, 0.075, 0.032), 0, 0.005, -0.02, new THREE.MeshStandardMaterial({ color: 0x1b1c20, roughness: 0.6 })); band.position.set(0, 0.05, -0.05); gun.add(band); gun.scale.setScalar(0.75); gun.visible = false; H.rightArm.add(gun);
   }
-  const hasGun = () => !!S && S.ready && !S.over && S.phase < 4 && !S.ride && !S.sick && (!S.gift || S.gift.t > 0.7);
+  const hasGun = () => !!S && !!S.gun && S.ready && !S.over && S.phase < 4 && !S.ride && !S.sick;
   // At the start, the caterer runs over with it, says their piece, and goes back to panicking where they were.
-  function gift(dt) {
+  // Phase 2: a caterer runs up with the sauce gun, the way HR came with the tongs. The fight waits.
+  const offer = gun.clone(); offer.visible = false; offer.scale.setScalar(1.2); offer.rotation.x = 1.3; offer.position.set(0, -0.3, 0.03);
+  function handGun(who) {
+    const c = H.caterer, p = pos(c), home = { x: p.x, z: p.z }; armOf(c).add(offer);
+    const set = SHOTS.slice().sort((u, v) => dist(v.hr, S) - dist(u.hr, S))[0];      /* where HR stood for the tongs: clear, and as far from it as there is */
+    p.set(set.hr.x, 0, set.hr.z); S.film = true; S.eye = V3(set.cam.x, 1.6, set.cam.z); const key = W.roomLights[0], was = { c: key.color.getHex(), i: key.intensity, p: key.position.clone() }, hadTray = H.tray.visible; key.color.set(0xffeedd); key.intensity = 20; key.position.set(set.cam.x + 0.6, 2.7, set.cam.z); H.tray.visible = false; S.unlight = () => { key.color.set(was.c); key.intensity = was.i; key.position.copy(was.p); H.tray.visible = hadTray; }; me.x = set.cam.x; me.z = set.cam.z; me.yaw = Math.atan2(-(set.hr.x - me.x), -(set.hr.z - me.z)); me.pitch = -0.1; c.group.visible = true; calm(c); c.flee = false; c.yaw = Math.atan2(me.x - p.x, me.z - p.z); c.group.rotation.set(0, c.yaw, 0);
+    H.pose(c, false, 1.3); offer.visible = true; S.giving = true; audio.pick(); const head = live(c), look = { get x() { return head.x; }, get y() { return head.y - 0.45; }, get z() { return head.z; } };      /* low enough to see what they're holding out */
+    H.say((who ? L.GUN.save(who) : L.GUN.start).map(([who, t, act]) => [who, t, look, act === 'give' ? () => { offer.visible = false; S.gun = true; H.pose(c, false); audio.pick(); audio.noise(0.08, 1400, 0.2); return null; } : null]), () => { offer.visible = false; S.gun = true; H.pose(c, false); S.giving = false; S.gift = { t: 2.3, home }; S.film = undefined; S.eye = null; S.unlight?.(); S.unlight = null; });
+  }
+  function gift(dt) {      // the caterer, going back to panicking
     const g = S.gift; if (!g) return; const c = H.caterer, p = pos(c);
-    if (!g.home) { g.home = { x: p.x, z: p.z }; const a = me.yaw; p.set(me.x - Math.sin(a) * 1.15 + Math.cos(a) * 0.45, 0, me.z - Math.cos(a) * 1.15 - Math.sin(a) * 0.45); resolve(p, 0.35); c.group.visible = true; calm(c); said('Caterer', L.GUN, 5000); audio.pick(); }
-    g.t += dt; if (g.t < 2.2) { c.yaw = Math.atan2(me.x - p.x, me.z - p.z); H.animate(c, dt); return; }
+    g.t += dt;
     H.steer(c, g.home.x, g.home.z, 4.2, dt); H.animate(c, dt); if (Math.hypot(p.x - g.home.x, p.z - g.home.z) < 0.5 || g.t > 9) S.gift = null;
   }
   tongs.g.position.set(0, 0.026, -0.05); tongs.g.visible = spare.g.visible = strip.visible = false; H.rightArm.add(tongs.g); scene.add(spare.g, strip);
@@ -363,6 +371,7 @@ export function buildBoss(H) {
   const cheer = (U, t) => U.arms.forEach((a, i) => { const s = i ? 1 : -1, out = 0.3 + 0.22 * Math.sin(t * 9 + i * Math.PI), d = V3(s * Math.sin(out), Math.cos(out), 0.12 * Math.sin(t * 6 + i)).normalize(); a.scale.y = 1; a.position.set(s * 0.31 + d.x * 0.28, 1.36 + d.y * 0.28, 0.03 + d.z * 0.28); a.quaternion.setFromUnitVectors(UPWARD, d); });
   function arms(dt) {
     if (S?.rave && !S.meal && H.mode() === 'dialog') cheer(H.chef.group.userData, S.t);
+    if (S?.giving && offer.visible) { const m = armOf(H.caterer), a = 1.25; m.scale.y = 1; m.rotation.set(-a, 0, 0); m.position.set(0.31, 1.36 - 0.28 * Math.cos(a), 0.03 + 0.28 * Math.sin(a)); }      /* holding the gun out to you */
     gun.visible = hasGun() && !S.cut && S?.sip == null; capStep(dt); if (gun.visible) band.material.color.set(COLORS[S.kind]);
     if (S?.sip != null) {      // up, the stopper out, then drink
       const k = S.t - S.sip, a = ease(k / 0.6), c = ease((k - UNCORK - 0.2) / 1.1), r = ease((k - 0.35) / 0.4) * (1 - ease((k - 0.85) / 0.4)), stop = abs.children[0]; H.leftArm.visible = bent = true; H.leftArm.position.lerp(V3(-0.05, -0.2 + c * 0.05, -0.36), a); H.leftArm.rotation.set(a * 0.7 + c * 1.1, 0, -a * 0.25);
@@ -371,7 +380,7 @@ export function buildBoss(H) {
       return;
     }
     if (S?.phase === 6) { const arm = H.rightArm, mine = !S.put && !S.over; bent = true; strip.visible = spare.g.visible = false; tongs.g.visible = mine; tongs.open(0.25); if (mine && S.back?.at) { S.back.tongs.visible = false; arm.visible = true; arm.position.lerp(V3(0.24, -0.25, -0.42), 1 - (S.reach || 0)); arm.rotation.set(0.12, 0.1, 0); if (S.reach) arm.position.lerp(camera.worldToLocal(V3(rack().x, rack().y + 0.1, rack().z)).add(V3(0.05, 0, 0.35)), S.reach); } return; }
-    const arm = H.rightArm, on = !!S?.ride && !S.over, eating = on && S.tongs && !S.cut; tongs.g.visible = on && (S.tongs || S.toss != null && S.t - S.toss > 1.05); if (!on) { strip.visible = spare.g.visible = false; for (const t of threads) t.m.visible = false; if (bent) { bent = false; arm.rotation.set(0, 0, 0); H.leftArm.rotation.set(0, 0, 0); S && (S.grip = 0); } return; }
+    const arm = H.rightArm, on = !!S?.ride && !S.over, eating = on && !!S.tongs && !S.cut;      /* a real true or false: three.js draws anything whose visible isn't exactly false */ tongs.g.visible = on && (S.tongs || S.toss != null && S.t - S.toss > 1.05); if (!on) { strip.visible = spare.g.visible = false; for (const t of threads) t.m.visible = false; if (bent) { bent = false; arm.rotation.set(0, 0, 0); H.leftArm.rotation.set(0, 0, 0); S && (S.grip = 0); } return; }
     bent = true; camera.updateMatrixWorld(true); if (S.back && S.film === false) { const c = camera.position, t = giga.world(SPOTS[S.ride.n].at); S.back.x = me.x + t.x - c.x; S.back.z = me.z + t.z - c.z; S.back.y = t.y - c.y + me.h; } const rest = V3(0.13, -0.15, -0.72), u = S.tug || 0, tip = rest.clone(); let grip = 0.7;
     if (S.toss != null) {
       const k = S.t - S.toss, h = H.hr, mine = camera.localToWorld(V3(0.17, -0.2, -0.5)); armOf(h).rotation.x = k < 0.2 ? -2.9 * ease(k / 0.2) : -2.9 + 1.7 * ease((k - 0.2) / 0.15); spare.g.visible = k < 1.05; spare.open(0.2);
@@ -539,7 +548,8 @@ export function buildBoss(H) {
     if (S.cut) { cutStep(dt); if (!S) return; ceil.step(dt); fire(dt); pose(dt); return; }
     if (S.phase === 4) H.sim.s.ineb = S.trashed ? B.trashed : H.sim.s.ineb; else H.sim.s.nausea = Math.max(0, H.sim.s.nausea - B.settle * dt);
     if (S.state !== 'feed') S.idle += dt; move(dt); if (S.open && !S.ride) { H.traffic(dt); if (!S || S.over) return; } if (S.phase === 5) miniStep(dt); else if (S.phase === 6) H.hr.group.rotation.y = H.hr.yaw = Math.atan2(me.x - pos(H.hr).x, me.z - pos(H.hr).z); else think(dt); if (!S || S.over) return; coworkers(dt); if (S.ride) riding(dt); if (S.phase === 4) inhale(dt); fire(dt); ceil.step(dt);
-    if (S.next && (S.next.t -= dt) <= 0) { const n = S.next.n; S.next = null; S.phase = n; letGo(); if (n === 3) { limp(); S.st = -2; } else go('stun', { right: 'limp' }); S.idle = 0; giant(L.PHASE[n]); card(n); }
+    if (S.next && (S.next.t -= dt) <= 0) { const n = S.next.n; S.next = null; S.phase = n; letGo(); if (n === 3) { limp(); S.st = -2; } else go('stun', { right: 'limp' }); S.idle = 0; giant(L.PHASE[n]); card(n); if (n === 2 && !S.gun && !S.giving) S.wantGun = true; }
+    if (S.wantGun && !S.card && !S.cut && !S.next && H.mode() === 'play') { const who = S.wantGun; S.wantGun = false; handGun(who === true ? null : who); }
     if (H.sim.has('staff_plate') && (S.water -= dt) <= 0 && H.sim.s.nausea > 45) { S.water = 20; H.sim.s.nausea = Math.max(0, H.sim.s.nausea - 35); audio.noise(0.4, 1600, 0.4); bits.spray({ x: me.x - Math.sin(me.yaw), y: 1.7, z: me.z - Math.cos(me.yaw) }, 0x9fdcff, 14, 0.04, 3); said('Caterer', bark('WATER'), 3500); }
     if (S.need) { if ((S.bell -= dt) <= 0) { S.bell = 3; audio.ding(); } } tips(dt); pose(dt);
   }
@@ -552,7 +562,7 @@ export function buildBoss(H) {
   function panic(dt) {
     const all = new Set([...S.crowd, ...S.runners, ...H.cleaners, H.caterer, H.server, ...(S.ceo === 'claw' ? [H.ceo] : [])]); let n = 0;
     for (const p of all) {
-      if (p === H.hr || p === H.caterer && S.gift || p === H.ceo && S.ceo !== 'claw' || !S.boomed || S.show || S.phase === 6) { if (p.wild) calm(p); continue; } if (!p.group.visible) continue; p.wild = true; n++; p.fret ??= rnd(0, 6.28); const t = S.t * (11 + p.fret % 3) + p.fret * 5;
+      if (p === H.hr || p === H.caterer && (S.gift || S.giving) || p === H.ceo && S.ceo !== 'claw' || !S.boomed || S.show || S.phase === 6) { if (p.wild) calm(p); continue; } if (!p.group.visible) continue; p.wild = true; n++; p.fret ??= rnd(0, 6.28); const t = S.t * (11 + p.fret % 3) + p.fret * 5;
       flail(p.group.userData, t);
       if (S.state === 'enter' && !p.held && p !== H.ceo) { pos(p).y = Math.abs(Math.sin(t * 0.6)) * 0.12; p.group.rotation.y = p.yaw + Math.sin(t * 0.31) * 0.7; }
     }
@@ -588,9 +598,9 @@ export function buildBoss(H) {
   }
   const health = () => S.phase < 2 ? 80 + S.armor / 3 * 20 : S.phase === 2 ? 60 + S.meat * 0.2 : S.phase === 3 ? 45 + 15 * (1 - (S.eaten + (S.ride?.k || 0)) / 3) : S.phase === 5 ? 100 : S.left * 0.45;
   function hud() {
-    const on = S.ready && !S.over, talk = H.mode() === 'dialog'; { const film = !!S.show || !!S.film || !!S.boomed && !S.ready; $('hud').classList.toggle('cine', film); if (film) H.hold.visible = false; } $('boss').hidden = !on || talk || S.phase === 6; bottle.visible = !!on && !talk && S.phase < 4 && !S.ride && !S.cut && !S.sick; bottle.glass.color.set(COLORS[S.kind]); ui.prompt(''); ui.objective(on && !talk && !S.cut && !S.card ? goal() : ''); $('sauces').hidden = !on || talk || !!S.cut || S.phase > 3 || !!S.ride; if (!on) return;
+    const on = S.ready && !S.over, talk = H.mode() === 'dialog'; { const film = !!S.show || !!S.film || !!S.boomed && !S.ready; $('hud').classList.toggle('cine', film); if (film) H.hold.visible = false; } $('boss').hidden = !on || talk || S.phase === 6; bottle.visible = false      /* the old squeeze bottle: the sauce gun does its job now */; bottle.glass.color.set(COLORS[S.kind]); ui.prompt(''); ui.objective(on && !talk && !S.cut && !S.card ? goal() : ''); $('sauces').hidden = !on || talk || !!S.cut || S.phase > 3 || !!S.ride || !S.gun; if (!on) return;
     $('bosshp').style.width = health() + '%'; const n = S.crowd.filter(p => p.group.visible && p !== H.ceo).length, t = `${L.LEFTOVER}: ${n}${S.ceo === 'eaten' || S.ceo === 'free' && !H.ceo.group.visible ? '' : ' and the CEO'}`; if ($('bosswho').textContent !== t) $('bosswho').textContent = t; $('bosshp').parentElement.dataset.n = S.phase === 1 ? 'SHELL' : S.phase === 2 ? 'MEAT' : S.phase === 3 ? 'WEAK POINTS' : S.phase === 5 ? 'THIS ONE' : 'WHAT\'S LEFT';
-    const al = $('bossalert'), a = S.cut || S.card || talk ? '' : S.grab ? S.grab.stage === 'down' ? L.ALERT.down : L.ALERT.mash('■'.repeat(Math.round(S.grab.mash * 10)) + '□'.repeat(10 - Math.round(Math.min(1, S.grab.mash) * 10))) : S.state === 'reach' ? L.ALERT.reach : S.warn > 0 ? L.ALERT.warn : S.warn < 0 ? L.ALERT.hold : S.state === 'feed' ? L.ALERT.feed(S.victim ? name(S.victim) : 'somebody', Math.max(1, Math.ceil(B.feed - S.st))) : S.state === 'windup' ? L.ALERT.charge : ''; al.hidden = !a; if (al.textContent !== a) al.textContent = a;
+    const al = $('bossalert'), a = S.cut || S.card || talk ? '' : S.grab ? S.grab.stage === 'down' ? L.ALERT.down : L.ALERT.mash('■'.repeat(Math.round(S.grab.mash * 10)) + '□'.repeat(10 - Math.round(Math.min(1, S.grab.mash) * 10))) : S.state === 'reach' ? L.ALERT.reach : S.warn > 0 ? L.ALERT.warn : S.warn < 0 ? L.ALERT.hold : S.state === 'feed' ? L.ALERT.feed(S.victim ? name(S.victim) : 'somebody', Math.max(1, Math.ceil(B.feed - S.st))) : S.state === 'windup' ? L.ALERT.charge : ''; al.hidden = !a; const shown = H.touch ? a.replace('CLICK', 'TAP') : a; if (al.textContent !== shown) al.textContent = shown;
     ui.prompt(S.cut || S.card || talk ? '' : canPut() ? 'Put the tongs back' : canEat() ? 'Eat it' : canClimb() ? 'Climb it' : canDrink() ? 'Take the bottle' : bowlAhead() ? `Take ${T.SAUCES[bowlAhead().k]}${S.kind === bowlAhead().k ? ' (fill up)' : ''}` : '');  if (S.trashed) $('tier').textContent = 'TRANSCENDENTLY TRASHED';
     for (const k of KINDS) { const r = $('sauce-' + k), i = r.querySelector('i'); r.classList.toggle('on', S.kind === k); i.style.width = S.tank[k] + '%'; i.style.background = { cocktail: '#d2452f', lemon: '#f2d64b', horseradish: '#e9e2c8' }[k]; i.style.opacity = 1 - S.used[k] * 0.75; const w = S.phase > 1 && S.used[k] > 0.55 ? 'It\'s used to this' : ''; if (r.dataset.tired !== w) r.dataset.tired = w; }
     let mark = null; if (!S.cut && !S.card && !talk) { if (S.phase === 6) mark = S.tidy ? [rack(), 1.5, 'TONGS', 0] : null; else if (S.need) mark = [pos(H.bartender), 2.2, 'BARTENDER', 2]; else if (S.phase === 3 && S.state === 'limp' && !S.ride) mark = [S, 3.5, 'CLIMB IT', 0]; else if (S.phase === 1 && !['windup', 'charge', 'stun'].includes(S.state)) { const p = props.filter(p => !p.broken).sort((a, b) => dist(a, me) - dist(b, me))[0]; mark = [p, 2.8, 'STAND IN FRONT OF THIS', 0]; } else if (tired()) { const b = nearBowl(); mark = [b.at, b.at.y + 0.5, T.SAUCES[b.k].toUpperCase(), 0]; } else mark = [S, S.phase === 5 ? 0.9 : 3.2, S.phase === 5 ? 'IT\'S DOWN HERE' : 'IT\'S OVER HERE', 0, true]; }
@@ -603,7 +613,7 @@ export function buildBoss(H) {
     press() { if (!S || S.over) return; if (S.card) return uncard(); if (S.grab) return struggle(); if (S.cut?.skip && S.cut.t + (S.cut.i ? 2 : 0) > 0.8) { const d = S.cut.done; S.cut = null; $('toasts').replaceChildren(); return d(); } if (S.cut || S.sick) return; if (S.phase === 6) return canPut() ? putBack() : undefined; if (canEat()) return lastBite(); if (canClimb()) return mount(); if (canDrink()) return refill(); const b = bowlAhead(); if (b) return takeSauce(b); S.held = true; }, release() { if (S) S.held = false; },
     key(code) { const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(code); if (i >= 0 && S) { S.kind = KINDS[i]; audio.pick(); } }, wheel(d) { if (S) { S.kind = KINDS[(KINDS.indexOf(S.kind) + d + 3) % 3]; audio.pick(); } },
     view(cam) { if (!S) return; if (S.eye) cam.position.copy(S.eye); else if (S.ride) { const e = giga.world(SPOTS[S.ride.n].eye); cam.position.copy(e); } else if (S.grab) { if (S.grab.stage === 'lift' && S.grab.at) cam.position.set(S.grab.at.x, S.grab.at.y + 0.35, S.grab.at.z); else { cam.position.y = 0.3; cam.rotation.z += 0.45; } } else if (S.low) cam.position.y = 0.75; if (S.shake > 0 && !ui.steady) { const k = 0.07 * Math.min(1, S.shake); cam.position.x += Math.sin(S.t * 71) * k; cam.position.y += Math.sin(S.t * 83) * k; } if (S.roll && !ui.steady) cam.rotation.z += S.roll; if (S.sick > 0) cam.rotation.x -= 0.7 * Math.sin(Math.min(1, (1.7 - S.sick) * 1.3) * 3.14); },
-    phase(n) { S.phase = n; S.next = null; if (n > 1) { S.armor = 0; giga.armor(0); } if (n > 2) S.meat = 0; go('stun'); },      // for testing
+    phase(n) { S.phase = n; S.next = null; S.gun = n >= 2; if (n > 1) { S.armor = 0; giga.armor(0); } if (n > 2) S.meat = 0; go('stun'); },      // for testing
     arms, crash, bartender, wreck, openFront,
     /* it is over: nothing left to point at */ quiet() { cigs.off(); for (const a of [...arrows, lane, circle, bottle, abs, giga.g, tongs.g, spare.g, strip]) a.visible = false; for (const t of threads) t.m.visible = false; for (const f of friends) f.g.visible = false; for (const p of [...H.people, ...H.STAFF]) if (p.wild) calm(p); if (S) { S.eye = null; S.roll = S.shake = S.sick = 0; S.low = false; } },
   };

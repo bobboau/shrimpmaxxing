@@ -115,3 +115,32 @@
 #credits{position:fixed;inset:0;overflow:hidden;background:#000;color:#eee;z-index:5}#credits>div{position:absolute;left:50%;top:100%;width:min(520px,86vw);animation:roll linear both}#credits h2{text-align:center;margin:0 0 28px}#credits p{display:flex;justify-content:space-between;margin:0 0 14px;font-size:20px}#credits b{font-weight:400;color:#bbb}@keyframes roll{from{transform:translate(-50%,0)}to{transform:translate(-50%,calc(-100% - 100vh))}}
 
 #obtained{position:absolute;left:50%;top:20%;transform:translateX(-50%);padding:12px 30px;background:#08160dee;border:2px solid #ffe98a;border-radius:8px;color:#ffe98a;font-size:27px;font-weight:700;white-space:nowrap;animation:got .35s}#obtained[hidden]{display:none}@keyframes got{from{opacity:0;top:24%}}
+
+/* ---------- Touch (phones and tablets with no mouse): html.touch, set by js/touch.js ---------- */
+#touch{display:none}
+html.touch,html.touch body{touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html.touch #touch{display:block;position:fixed;inset:0;-webkit-tap-highlight-color:transparent}
+#touch .stick{position:fixed;left:120px;top:calc(100% - 120px);width:130px;height:130px;margin:-65px 0 0 -65px;border-radius:50%;background:#ffffff14;border:2px solid #ffffff38;pointer-events:none;opacity:.55;transition:opacity .2s}
+#touch .stick.on{opacity:1}
+#touch .stick i{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:#ffffff40;border:2px solid #fff8}
+#touch:not(.live) .stick{display:none}
+#touch button{position:fixed;font:700 15px/1.1 system-ui,sans-serif;color:#fff;background:#0d0a14b3;border:2px solid #ffffff55;border-radius:14px;padding:0 10px;min-width:64px;height:64px;text-shadow:0 1px 2px #000;touch-action:none}
+#touch button.on{background:#ffffff40;border-color:#fff}
+#touch button[hidden]{display:none}
+#touch .t-sip{right:20px;bottom:20px;width:84px;height:84px;border-radius:50%;font-size:17px}
+#touch .t-q{right:116px;bottom:20px}
+#touch .t-e{right:20px;bottom:116px;border-color:#c79bff}
+#touch .t-r{right:116px;bottom:96px}
+#touch .t-pause{right:12px;top:12px;width:52px;min-width:0;height:44px;padding:0}
+#touch .t-up{right:74px;top:12px;height:44px;border-color:#c79bff}
+#touch .t-s1,#touch .t-s2,#touch .t-s3{right:20px;height:48px;min-width:118px;border-color:var(--c);border-left-width:8px;font-size:14px}
+#touch .t-s1{bottom:316px}#touch .t-s2{bottom:262px}#touch .t-s3{bottom:208px}
+#touch button.pick{background:#ffffff33;border-color:#fff;border-left-color:var(--c)}
+#rotate{display:none}
+@media (orientation:portrait){html.touch #rotate{display:grid;place-items:center;position:fixed;inset:0;z-index:9;background:#07060b;color:#fff;font:700 22px system-ui,sans-serif;text-align:center;padding:30px}}
+html.touch #right{top:64px}
+html.touch #left{bottom:auto;top:64px}
+html.touch #carry{bottom:auto;top:200px}
+html.touch #sauces{right:auto;left:50%;transform:translateX(-50%);bottom:10px}
+html.touch #dialog{bottom:16px}
+@media (max-height:520px){html.touch #hud{zoom:.72}html.touch #dialog{zoom:.85}html.touch #menu{zoom:.8}html.touch #bosscard{zoom:.8}html.touch #bossalert{zoom:.8}html.touch #touch button{zoom:.85}}

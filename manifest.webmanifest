@@ -1,0 +1,9 @@
+{
+  "name": "Super Maximum Shrimpmaxxing!",
+  "short_name": "Shrimpmaxxing",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#07060b",
+  "theme_color": "#07060b"
+}

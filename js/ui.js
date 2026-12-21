@@ -52,7 +52,7 @@ export const ui = {
     if (!d) { el.hidden = true; opts.classList.remove('open'); ol.replaceChildren(); line.textContent = ''; return; }
     if (el.hidden) { el.hidden = false; again(el, 'in'); }
     el.classList.toggle('boom', d.who === 'The Gigashrimp'); who.textContent = d.who; line.style.color = who.style.color = VOICE[d.who] || ''; line.style.fontStyle = d.who ? '' : 'italic'; if (line.textContent !== d.text) { line.textContent = d.text; again(line, 'new'); }
-    if (small.textContent !== (d.hint || '')) { small.textContent = d.hint || ''; again(small, 'new'); }
+    const hint = ui.touch ? (d.hint || '').replace(/^Click/, 'Tap').replace('Q to skip', 'Skip button skips') : d.hint || ''; if (small.textContent !== hint) { small.textContent = hint; again(small, 'new'); }
     const list = d.options || [];
     if (list.length) {
       if (ol.children.length !== list.length || list.some((o, i) => ol.children[i].textContent !== o)) {
